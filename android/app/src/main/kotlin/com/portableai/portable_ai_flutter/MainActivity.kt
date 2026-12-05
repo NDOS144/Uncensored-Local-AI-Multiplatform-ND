@@ -13,7 +13,8 @@ class MainActivity : FlutterActivity() {
     private val channelName = "nd_native_engine"
     private val nativeWorker = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val ndEngine by lazy { NativeNdEngine() }\n    private var nativeStreamChannel: MethodChannel? = null
+    private val ndEngine by lazy { NativeNdEngine() }
+    private var nativeStreamChannel: MethodChannel? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
