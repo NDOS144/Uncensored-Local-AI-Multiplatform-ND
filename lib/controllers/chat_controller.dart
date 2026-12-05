@@ -6,11 +6,13 @@ import '../models/message_model.dart';
 import '../services/llm_service.dart';
 import '../services/chat_storage_service.dart';
 import '../services/phone_control_service.dart';
+import '../services/nd_voice_service.dart';
 
 class ChatController extends GetxController {
   final LlmService _llm = Get.find<LlmService>();
   final ChatStorageService _storage = Get.find<ChatStorageService>();
   final PhoneControlService _phoneControl = PhoneControlService();
+  final NdVoiceService _voice = NdVoiceService();
 
   final chats = <ChatModel>[].obs;
   final activeChatId = RxnString();
