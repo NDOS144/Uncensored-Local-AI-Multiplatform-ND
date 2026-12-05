@@ -104,7 +104,7 @@ class NdVoiceService {
   void addStreamingText(String text) {
     _streamSpeechBuffer += text;
     while (true) {
-      final match = RegExp(r'^[\\s\\S]*?[.!?;:](?:\\s|$)').firstMatch(_streamSpeechBuffer);
+      final match = RegExp(r'^[\s\S]*?[.!?;:](?:\s|$)').firstMatch(_streamSpeechBuffer);
       if (match != null && match.end > 0) {
         final phrase = _streamSpeechBuffer.substring(0, match.end).trim();
         _streamSpeechBuffer = _streamSpeechBuffer.substring(match.end);
