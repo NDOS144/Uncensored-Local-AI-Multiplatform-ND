@@ -207,10 +207,24 @@ class LlmService extends GetxService {
     try { final service = Get.find<WakelockService>(); await service.disable(); } catch (_) {}
   }
   String _buildPrompt(List<Map<String, String>> messages, String? systemPrompt) {
+    // SmolLM2-Instruct uses the ChatML-style template. The older ND role
+    // markers (<|user|>/<|assistant|>/<|end|>) are not its trained chat format
+    // and can make it echo history or continue user turns.
     final buffer = StringBuffer();
-    if (systemPrompt != null && systemPrompt.isNotEmpty) { buffer.writeln('<|system|>'); buffer.writeln(systemPrompt); buffer.writeln('<|end|>'); }
-    for (final msg in messages) { final role = msg['role'] ?? 'user'; buffer.writeln('<|' + role + '|>'); buffer.writeln(msg['content'] ?? ''); buffer.writeln('<|end|>'); }
-    buffer.writeln('<|assistant|>'); return buffer.toString();
+    if (systemPrompt != null && systemPrompt.trim().isNotEmpty) {
+      buffer.writeln('<|im_start|>system');
+      buffer.writeln(systemPrompt.trim());
+      buffer.writeln('<|im_end|>');
+    }
+    for (final msg in messages) {
+      final role = msg['role'] ?? 'user';
+      if (role != 'user' && role != 'assistant' && role != 'system') continue;
+      buffer.writeln('<|im_start|>$role');
+      buffer.writeln(msg['content'] ?? '');
+      buffer.writeln('<|im_end|>');
+    }
+    buffer.write('<|im_start|>assistant\n');
+    return buffer.toString();
   }
   void _resetLoadingState() {
     isLoadingModel.value = false;
