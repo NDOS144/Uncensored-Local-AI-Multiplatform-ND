@@ -20,21 +20,23 @@ class NdResidentAiService : Service() {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
-        startForeground(NOTIFICATION_ID, buildNotification("Keeping your local AI ready"))
+        startForeground(NdResidentAiService.NOTIFICATION_ID, buildNotification("Keeping your local AI ready"))
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val modelPath = getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_MODEL_PATH, null)
+        val modelPath = getSharedPreferences(NdResidentAiService.PREFS, Context.MODE_PRIVATE)
+            .getString(NdResidentAiService.KEY_MODEL_PATH, null)
         if (!modelPath.isNullOrBlank()) {
             worker.execute {
                 try {
                     engine.initialize()
                     val result = engine.loadModel(modelPath)
-                    Log.i(TAG, if (result == 0) "Resident model ready" else "Resident model load failed: $result")
+                    Log.i(NdResidentAiService.TAG, if (result == 0) "Resident model ready" else "Resident model load failed: $result")
                     val manager = getSystemService(NotificationManager::class.java)
-                    manager.notify(NOTIFICATION_ID, buildNotification(if (result == 0) "Local model is loaded in background" else "Open ND to load your model"))
+                    manager.notify(NdResidentAiService.NOTIFICATION_ID,
+                        buildNotification(if (result == 0) "Local model is loaded in background" else "Open ND to load your model"))
                 } catch (t: Throwable) {
-                    Log.e(TAG, "Could not restore resident model", t)
+                    Log.e(NdResidentAiService.TAG, "Could not restore resident model", t)
                 }
             }
         }
@@ -50,7 +52,7 @@ class NdResidentAiService : Service() {
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(CHANNEL_ID, "ND Local AI", NotificationManager.IMPORTANCE_LOW)
+            val channel = NotificationChannel(NdResidentAiService.CHANNEL_ID, "ND Local AI", NotificationManager.IMPORTANCE_LOW)
             channel.description = "Keeps the selected local AI model ready in background"
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
@@ -61,7 +63,7 @@ class NdResidentAiService : Service() {
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0)
         val pending = PendingIntent.getActivity(this, 0, launch, flags)
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Notification.Builder(this, CHANNEL_ID).setSmallIcon(android.R.drawable.stat_notify_sync)
+            Notification.Builder(this, NdResidentAiService.CHANNEL_ID).setSmallIcon(android.R.drawable.stat_notify_sync)
                 .setContentTitle("ND — Local AI").setContentText(text).setContentIntent(pending)
                 .setOngoing(true).setOnlyAlertOnce(true).build()
         } else {
@@ -75,8 +77,8 @@ class NdResidentAiService : Service() {
     companion object {
         const val PREFS = "nd_resident_ai"
         const val KEY_MODEL_PATH = "last_model_path"
-        const NOTIFICATION_ID = 7401
-        const CHANNEL_ID = "nd_resident_ai"
-        const TAG = "ND_RESIDENT_AI"
+        const val NOTIFICATION_ID = 7401
+        const val CHANNEL_ID = "nd_resident_ai"
+        const val TAG = "ND_RESIDENT_AI"
     }
 }
