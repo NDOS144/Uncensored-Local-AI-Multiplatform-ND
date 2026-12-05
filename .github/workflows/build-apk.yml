@@ -45,10 +45,25 @@ jobs:
 
       - name: Patch file_picker plugin compileSdk to API 36
         run: |
-          FILE_PICKER_GRADLE="$(find "$HOME/.pub-cache/hosted/pub.dev" -path "*/file_picker-*/android/build.gradle" -o -path "*/file_picker-*/android/build.gradle.kts" | head -n 1)"
-          test -n "$FILE_PICKER_GRADLE"
-          sed -i -E "s/(compileSdkVersion[[:space:]]+|compileSdk[[:space:]]*=[[:space:]]*)34\\b/\\136/g" "$FILE_PICKER_GRADLE"
-          echo "Patched $FILE_PICKER_GRADLE"
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          matches = list(Path.home().joinpath(".pub-cache/hosted/pub.dev").glob("file_picker-*/android/build.gradle"))
+          matches += list(Path.home().joinpath(".pub-cache/hosted/pub.dev").glob("file_picker-*/android/build.gradle.kts"))
+          if not matches:
+              raise SystemExit("file_picker Android Gradle file not found")
+          gradle_file = matches[0]
+          text = gradle_file.read_text()
+          patched, count = re.subn(r"(compileSdkVersion\\s+|compileSdk\\s*=\\s*)34\\b", r"\\g<1>36", text)
+          if count == 0:
+              print(f"No API 34 compileSdk declaration found in {gradle_file}; checking current contents")
+              if "compileSdk" not in text:
+                  raise SystemExit("No compileSdk declaration found")
+          else:
+              gradle_file.write_text(patched)
+          print(f"Patched plugin file: {gradle_file}")
+          print("\\n".join(line for line in gradle_file.read_text().splitlines() if "compileSdk" in line))
+          PY
 
       - name: Build APK (arm64 and ARMv7)
         run: flutter build apk --release --target-platform android-arm64,android-arm
