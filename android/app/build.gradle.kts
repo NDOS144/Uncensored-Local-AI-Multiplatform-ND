@@ -29,6 +29,23 @@ extensions.configure<com.android.build.api.dsl.ApplicationExtension>("android") 
         cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" }
     }
 
+    // The Flutter project and CMake both contribute llama.cpp GGML shared
+    // libraries. Keep the CMake-built copies and avoid duplicate APK entries.
+    packaging {
+        jniLibs {
+            pickFirsts += setOf(
+                "lib/arm64-v8a/libggml-base.so",
+                "lib/arm64-v8a/libggml-cpu.so",
+                "lib/arm64-v8a/libggml.so",
+                "lib/arm64-v8a/libllama.so",
+                "lib/armeabi-v7a/libggml-base.so",
+                "lib/armeabi-v7a/libggml-cpu.so",
+                "lib/armeabi-v7a/libggml.so",
+                "lib/armeabi-v7a/libllama.so"
+            )
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
