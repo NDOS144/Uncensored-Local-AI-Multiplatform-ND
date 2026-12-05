@@ -30,7 +30,7 @@ jobs:
           export ANDROID_HOME=/usr/local/lib/android/sdk
           export ANDROID_SDK_ROOT=$ANDROID_HOME
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --sdk_root=$ANDROID_HOME --licenses
-          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --sdk_root=$ANDROID_HOME "ndk;27.2.12479018" "cmake;3.22.1" "platforms;android-35"
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --sdk_root=$ANDROID_HOME "ndk;27.2.12479018" "cmake;3.22.1" "platforms;android-36"
 
       - name: Checkout pinned llama.cpp source used by the original ND engine
         run: |
@@ -43,7 +43,14 @@ jobs:
       - name: Get dependencies
         run: flutter pub get
 
-      - name: Build APK (arm64)
+      - name: Patch file_picker plugin compileSdk to API 36
+        run: |
+          FILE_PICKER_GRADLE="$(find "$HOME/.pub-cache/hosted/pub.dev" -path "*/file_picker-*/android/build.gradle" -o -path "*/file_picker-*/android/build.gradle.kts" | head -n 1)"
+          test -n "$FILE_PICKER_GRADLE"
+          sed -i -E "s/(compileSdkVersion[[:space:]]+|compileSdk[[:space:]]*=[[:space:]]*)34\\b/\\136/g" "$FILE_PICKER_GRADLE"
+          echo "Patched $FILE_PICKER_GRADLE"
+
+      - name: Build APK (arm64 and ARMv7)
         run: flutter build apk --release --target-platform android-arm64,android-arm
 
       - name: List build outputs
