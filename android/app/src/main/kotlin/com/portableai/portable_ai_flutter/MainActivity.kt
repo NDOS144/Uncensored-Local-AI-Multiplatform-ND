@@ -56,6 +56,52 @@ class MainActivity : FlutterActivity() {
                     result.error("ND_SHIZUKU", error.message, null)
                 }
             }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "nd_phone_control")
+            .setMethodCallHandler { call, result ->
+                nativeWorker.execute {
+                    try {
+                        val value: Any = when (call.method) {
+                            "wifi" -> runShizukuToggle("svc", "wifi", if (call.argument<Boolean>("enabled") == true) "enable" else "disable")
+                            "bluetooth" -> runShizukuToggle("svc", "bluetooth", if (call.argument<Boolean>("enabled") == true) "enable" else "disable")
+                            "mobileData" -> runShizukuToggle("svc", "data", if (call.argument<Boolean>("enabled") == true) "enable" else "disable")
+                            "flashlight" -> {
+                                val camera = getSystemService(android.content.Context.CAMERA_SERVICE) as android.hardware.camera2.CameraManager
+                                val id = camera.cameraIdList.firstOrNull { camera.getCameraCharacteristics(it).get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE) == true }
+                                    ?: throw IllegalStateException("This phone has no camera flash")
+                                camera.setTorchMode(id, call.argument<Boolean>("enabled") == true)
+                                "Flashlight command sent"
+                            }
+                            "volume" -> {
+                                val audio = getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
+                                val level = call.argument<Int>("level") ?: audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)
+                                val max = audio.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)
+                                audio.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, level.coerceIn(0, max), 0)
+                                "Volume set to ${level.coerceIn(0, max)} of $max"
+                            }
+                            "brightness" -> {
+                                val level = (call.argument<Int>("level") ?: 128).coerceIn(1, 255)
+                                if (!android.provider.Settings.System.canWrite(this)) {
+                                    val intent = android.content.Intent(android.provider.Settings.ACTION_MANAGE_WRITE_SETTINGS,
+                                        android.net.Uri.parse("package:$packageName"))
+                                    intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    startActivity(intent)
+                                    "Please grant ND permission to change system brightness, then repeat the command"
+                                } else {
+                                    android.provider.Settings.System.putInt(contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS, level)
+                                    "Brightness set to $level of 255"
+                                }
+                            }
+                            "openWifiSettings" -> { startActivity(android.content.Intent(android.provider.Settings.ACTION_WIFI_SETTINGS)); "Opened Wi-Fi settings" }
+                            "openBluetoothSettings" -> { startActivity(android.content.Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)); "Opened Bluetooth settings" }
+                            "openSettings" -> { startActivity(android.content.Intent(android.provider.Settings.ACTION_SETTINGS)); "Opened Android settings" }
+                            else -> throw IllegalArgumentException("Unknown phone control: ${call.method}")
+                        }
+                        mainHandler.post { result.success(value) }
+                    } catch (error: Throwable) {
+                        mainHandler.post { result.error("ND_PHONE_CONTROL", error.message, null) }
+                    }
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -91,6 +137,25 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+
+    private fun runShizukuToggle(vararg command: String): String {
+        if (!Shizuku.pingBinder()) throw IllegalStateException("Shizuku Next is not running. Start it first.")
+        if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED)
+            throw SecurityException("ND has not been granted Shizuku permission. Grant it in Shizuku Next settings.")
+        // Shizuku API 13 still provides newProcess for simple shell calls; UserService is preferred for future complex work.
+        val method = Shizuku::class.java.getDeclaredMethod(
+            "newProcess", Array<String>::class.java, Array<String>::class.java, String::class.java
+        )
+        val process = method.invoke(null, command, null, null)
+        val input = process.javaClass.getMethod("getInputStream").invoke(process) as java.io.InputStream
+        val error = process.javaClass.getMethod("getErrorStream").invoke(process) as java.io.InputStream
+        val outputText = input.bufferedReader().use { it.readText() }
+        val errorText = error.bufferedReader().use { it.readText() }
+        process.javaClass.getMethod("destroy").invoke(process)
+        if (errorText.isNotBlank()) throw IllegalStateException(errorText.trim())
+        return outputText.trim().ifEmpty { "System toggle command sent through Shizuku" }
     }
 
     // Do not unload the process-wide native model when the Flutter Activity is
