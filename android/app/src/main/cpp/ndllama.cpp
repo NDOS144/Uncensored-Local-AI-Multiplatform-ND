@@ -14,6 +14,7 @@
 
 static llama_model *g_model = nullptr;
 static llama_context *g_context = nullptr;
+static std::string g_loaded_model_path;
 static std::mutex g_model_mutex;
 static std::vector<llama_token> g_cached_tokens;
 static int g_prompt_batch_size = 512;
@@ -75,9 +76,16 @@ Java_com_portableai_portable_1ai_1flutter_NativeNdEngine_nativeLoadModel(
     env->ReleaseStringUTFChars(modelPath, pathChars);
 
     std::lock_guard<std::mutex> lock(g_model_mutex);
+    // Service and Flutter UI share the process-wide JNI model. If the service
+    // restored this exact GGUF on boot, the UI should reuse it, not reload it.
+    if (g_model != nullptr && g_context != nullptr && g_loaded_model_path == path) {
+        ND_LOGI("Model already resident; reusing loaded weights");
+        return 0;
+    }
     if (g_context != nullptr) { llama_free(g_context); g_context = nullptr; }
     if (g_model != nullptr) { llama_model_free(g_model); g_model = nullptr; }
     g_cached_tokens.clear();
+    g_loaded_model_path.clear();
 
     struct stat modelInfo {};
     const bool largeModel = stat(path.c_str(), &modelInfo) == 0 && modelInfo.st_size >= (off_t)(850LL * 1024LL * 1024LL);
@@ -138,6 +146,7 @@ Java_com_portableai_portable_1ai_1flutter_NativeNdEngine_nativeLoadModel(
             std::chrono::steady_clock::now() - warmupStart).count();
     ND_LOGI("Model warmup: ok=%s tokens=%d elapsed_ms=%.1f",
             warmupOk ? "yes" : "no", warmupOk ? warmupCount : 0, warmupMs);
+    g_loaded_model_path = path;
     return 0;
 }
 
@@ -349,4 +358,5 @@ Java_com_portableai_portable_1ai_1flutter_NativeNdEngine_nativeUnloadModel(
     if (g_context != nullptr) { llama_free(g_context); g_context = nullptr; }
     if (g_model != nullptr) { llama_model_free(g_model); g_model = nullptr; }
     g_cached_tokens.clear();
+    g_loaded_model_path.clear();
 }
