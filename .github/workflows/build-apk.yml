@@ -47,22 +47,22 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          import re
-          matches = list(Path.home().joinpath(".pub-cache/hosted/pub.dev").glob("file_picker-*/android/build.gradle"))
-          matches += list(Path.home().joinpath(".pub-cache/hosted/pub.dev").glob("file_picker-*/android/build.gradle.kts"))
+          base = Path.home() / ".pub-cache/hosted/pub.dev"
+          matches = list(base.glob("file_picker-*/android/build.gradle"))
+          matches += list(base.glob("file_picker-*/android/build.gradle.kts"))
           if not matches:
               raise SystemExit("file_picker Android Gradle file not found")
           gradle_file = matches[0]
           text = gradle_file.read_text()
-          patched, count = re.subn(r"(compileSdkVersion\\s+|compileSdk\\s*=\\s*)34\\b", r"\\g<1>36", text)
-          if count == 0:
-              print(f"No API 34 compileSdk declaration found in {gradle_file}; checking current contents")
-              if "compileSdk" not in text:
-                  raise SystemExit("No compileSdk declaration found")
-          else:
-              gradle_file.write_text(patched)
-          print(f"Patched plugin file: {gradle_file}")
-          print("\\n".join(line for line in gradle_file.read_text().splitlines() if "compileSdk" in line))
+          if "compileSdk 34" in text:
+              text = text.replace("compileSdk 34", "compileSdk 36")
+          elif "compileSdkVersion 34" in text:
+              text = text.replace("compileSdkVersion 34", "compileSdkVersion 36")
+          elif "compileSdk 36" not in text and "compileSdkVersion 36" not in text:
+              raise SystemExit(f"Unexpected compileSdk declaration in {gradle_file}")
+          gradle_file.write_text(text)
+          print(f"Verified plugin Gradle file: {gradle_file}")
+          print("\\n".join(line for line in text.splitlines() if "compileSdk" in line))
           PY
 
       - name: Build APK (arm64 and ARMv7)
