@@ -9,6 +9,8 @@ class NdVoiceService {
   bool _speechInitialized = false;
   bool _ttsInitialized = false;
   Future<void>? _initializingTts;
+  String _streamSpeechBuffer = '';
+  Future<void> _speechQueue = Future<void>.value();
 
   Future<bool> initializeSpeech() async {
     if (!Platform.isAndroid && !Platform.isIOS) return false;
@@ -96,6 +98,47 @@ class NdVoiceService {
       .replaceAll(RegExp(r'\s+'), ' ')
       .trim();
 
+
+  void beginStreamingSpeech() { _streamSpeechBuffer = ''; }
+
+  void addStreamingText(String text) {
+    _streamSpeechBuffer += text;
+    while (true) {
+      final match = RegExp(r'^[\\s\\S]*?[.!?;:](?:\\s|$)').firstMatch(_streamSpeechBuffer);
+      if (match != null && match.end > 0) {
+        final phrase = _streamSpeechBuffer.substring(0, match.end).trim();
+        _streamSpeechBuffer = _streamSpeechBuffer.substring(match.end);
+        _queuePhrase(phrase);
+        continue;
+      }
+      if (_streamSpeechBuffer.length >= 90) {
+        final split = _streamSpeechBuffer.lastIndexOf(' ', 85);
+        if (split > 30) {
+          final phrase = _streamSpeechBuffer.substring(0, split).trim();
+          _streamSpeechBuffer = _streamSpeechBuffer.substring(split + 1);
+          _queuePhrase(phrase);
+          continue;
+        }
+      }
+      break;
+    }
+  }
+
+  Future<void> finishStreamingSpeech() async {
+    final rest = _streamSpeechBuffer.trim();
+    _streamSpeechBuffer = '';
+    if (rest.isNotEmpty) _queuePhrase(rest);
+    await _speechQueue;
+  }
+
+  void _queuePhrase(String phrase) {
+    final clean = cleanSpeech(phrase);
+    if (clean.isEmpty) return;
+    _speechQueue = _speechQueue.then((_) async {
+      if (await initializeTts()) await _tts.speak(clean);
+    }).catchError((_) {});
+  }
+
   Future<bool> speak(String text) async {
     if (!await initializeTts()) return false;
     final clean = cleanSpeech(text);
@@ -109,7 +152,7 @@ class NdVoiceService {
     }
   }
 
-  Future<void> stopSpeaking() async => _tts.stop();
+  Future<void> stopSpeaking() async {\n    _streamSpeechBuffer = '';\n    await _tts.stop();\n  }
 
   Future<void> dispose() async {
     await stopListening();
