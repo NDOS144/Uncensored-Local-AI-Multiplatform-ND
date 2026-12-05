@@ -145,8 +145,30 @@ class LlmService extends GetxService {
     try {
       final prompt = _buildPrompt(messages, systemPrompt);
       if (Platform.isAndroid && _ndNative != null) {
-        final response = await _ndNative!.generate(prompt, 160);
-        if (response.isNotEmpty) yield response;
+        final chunks = StreamController<String>();
+        var receivedAny = false;
+        final tokenSub = _ndNative!.tokenStream.listen((chunk) {
+          receivedAny = true;
+          if (!chunks.isClosed) chunks.add(chunk);
+        });
+        final generation = _ndNative!.generate(prompt, 160);
+        generation.then((response) {
+          if (!receivedAny && response.isNotEmpty && !chunks.isClosed) chunks.add(response);
+          if (!chunks.isClosed) chunks.close();
+        }, onError: (Object error, StackTrace stack) {
+          if (!chunks.isClosed) chunks.addError(error, stack);
+          if (!chunks.isClosed) chunks.close();
+        });
+        try {
+          await for (final chunk in chunks.stream) {
+            tokenCount++;
+            if (stopwatch.elapsedMilliseconds > 0) tokensPerSecond.value = tokenCount / (stopwatch.elapsedMilliseconds / 1000);
+            yield chunk;
+          }
+        } finally {
+          await tokenSub.cancel();
+          await chunks.close();
+        }
       } else {
       await for (final token in _engine!.generate(prompt)) {
         tokenCount++;
