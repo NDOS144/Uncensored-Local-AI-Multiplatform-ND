@@ -36,6 +36,16 @@ class ModelController extends GetxController {
     final lastId = _storage.lastModelId;
     if (lastId.isNotEmpty) {
       selectedModelFilename.value = lastId;
+      // The native model is released when Android kills/closes the app to free
+      // RAM. Restore the last selected small model on next app launch.
+      Future.delayed(const Duration(milliseconds: 1200), () async {
+        if (isClosed || _llm.isLoaded.value || isLoadingModel.value) return;
+        final file = File(_manager.getModelPathByFilename(lastId));
+        if (!await file.exists()) return;
+        final sizeGb = (await file.length()) / (1024 * 1024 * 1024);
+        // Avoid opening a large-model confirmation dialog automatically on startup.
+        if (sizeGb < 3.5) await loadModel(lastId);
+      });
     }
 
     // Listen to LLM service loading state for progress
