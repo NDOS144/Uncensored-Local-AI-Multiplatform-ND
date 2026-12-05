@@ -1105,6 +1105,17 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
 
+            // Voice input
+            Padding(
+              padding: const EdgeInsets.only(right: 6, bottom: 6),
+              child: _circleButton(
+                icon: _isListeningForVoice ? Icons.mic_rounded : Icons.mic_none_rounded,
+                color: _isListeningForVoice ? AppColors.red : AppColors.accent,
+                onTap: _toggleVoiceInput,
+                tooltip: _isListeningForVoice ? 'Stop listening' : 'Speak to ND',
+              ),
+            ),
+
             // Send / Stop
             Padding(
               padding: const EdgeInsets.only(right: 8, bottom: 6),
