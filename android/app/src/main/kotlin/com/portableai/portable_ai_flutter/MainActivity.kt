@@ -30,7 +30,6 @@ class MainActivity : FlutterActivity() {
                                         getSharedPreferences("nd_resident_ai", MODE_PRIVATE)
                                             .edit().putString("last_model_path", modelPath).apply()
                                         val serviceIntent = android.content.Intent(this, NdResidentAiService::class.java)
-                                            .setAction(NdResidentAiService.ACTION_KEEP_RESIDENT)
                                         if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(serviceIntent)
                                         else startService(serviceIntent)
                                     }
