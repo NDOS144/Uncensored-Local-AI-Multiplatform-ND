@@ -63,7 +63,7 @@ class LlmService extends GetxService {
     LogService? log;
     try { log = Get.find<LogService>(); } catch (_) {}
 
-    // Verify file exists first
+    // Verify file exists and is a genuine, non-empty GGUF before starting native code.
     final file = File(path);
     if (!await file.exists()) {
       log?.error('Model file not found: $path', source: 'LLM');
@@ -71,7 +71,19 @@ class LlmService extends GetxService {
     }
 
     final filename = p.basename(path);
-    log?.info('Loading model: $filename', source: 'LLM');
+    final fileSizeBytes = await file.length();
+    if (fileSizeBytes < 8) {
+      log?.error('Model file is empty or too small to be GGUF ($fileSizeBytes bytes): $path', source: 'LLM');
+      throw Exception('Model file is incomplete or invalid (file is too small). Re-import or re-download the GGUF.');
+    }
+    final header = await file.open();
+    final magic = await header.read(4);
+    await header.close();
+    if (String.fromCharCodes(magic) != 'GGUF') {
+      log?.error('Invalid GGUF header for $filename', source: 'LLM');
+      throw Exception('This file does not have a GGUF header. Choose a valid .gguf model file.');
+    }
+    log?.info('Loading model: $filename (${(fileSizeBytes / (1024 * 1024)).toStringAsFixed(1)} MB)', source: 'LLM');
 
     _loadingCancelled = false;
     isLoadingModel.value = true;
@@ -97,9 +109,20 @@ class LlmService extends GetxService {
       }
     }
 
-    // Fresh backend + engine for every load — prevents stale native state
-    // Wrapped in try-catch to handle SELinux crashes on Android where
-    // ggml_backend_load_all() attempts to scan '/' which is denied.
+    // Turn on llamadart + native llama.cpp diagnostics before backend creation.
+    // This lets us see the real native load error instead of only the animated UI progress.
+    try {
+      await LlamaLogging.configure(
+        level: LlamaLogLevel.info,
+        nativeLevel: LlamaLogLevel.info,
+        handler: (record) => log?.info('[llamadart ${record.level}] ${record.message}', source: 'LLM native'),
+      );
+    } catch (e) {
+      log?.warn('Could not enable native engine logging: $e', source: 'LLM');
+    }
+
+    // Fresh backend + engine for every load — prevents stale native state.
+    // Wrapped in try-catch to handle Android native backend initialization failures.
     try {
       _backend = LlamaBackend();
       _engine = LlamaEngine(_backend!);
@@ -147,15 +170,15 @@ class LlmService extends GetxService {
         return;
       }
 
-      // Use smaller context on Android to prevent OOM kills.
-      // Desktop can handle 2048, but Android devices with limited RAM
-      // need 1024 to avoid the Low Memory Killer (LMK).
-      final contextSize = Platform.isAndroid ? 1024 : 2048;
+      // Conservative Android baseline: start on CPU with a modest context.
+      // Vulkan/OpenCL preferences saved on other devices can hang or fail on
+      // unsupported Android GPU drivers. GPU can be reintroduced after CPU load is proven.
+      final contextSize = Platform.isAndroid ? 768 : 2048;
 
       // Map the string backend to GpuBackend enum
       final storage = Get.find<ChatStorageService>();
       GpuBackend parsedBackend;
-      switch (storage.backendType) {
+      switch (Platform.isAndroid ? 'cpu' : storage.backendType) {
         case 'vulkan':
           parsedBackend = GpuBackend.vulkan;
           break;
@@ -167,7 +190,7 @@ class LlmService extends GetxService {
       }
 
       // Read gpu layers
-      final userGpuLayers = storage.gpuLayers;
+      final userGpuLayers = Platform.isAndroid ? 0 : storage.gpuLayers;
 
       // Optimize threads: 4 for both generation and batch processing to keep memory stable.
       final params = ModelParams(
@@ -178,9 +201,11 @@ class LlmService extends GetxService {
         numberOfThreadsBatch: Platform.numberOfProcessors > 4 ? 4 : 0,
       );
 
-      log?.info('Backend=$parsedBackend, GPU layers=$userGpuLayers, ctx=$contextSize, threads=${Platform.numberOfProcessors > 4 ? 4 : 0}', source: 'LLM');
+      log?.info('Load config: backend=$parsedBackend, GPU layers=$userGpuLayers, ctx=$contextSize, threads=${Platform.numberOfProcessors > 4 ? 4 : 0}, file=${fileSizeBytes} bytes', source: 'LLM');
+      log?.info('Native model load started; progress display is only an activity indicator until the engine confirms success.', source: 'LLM');
 
       await _engine!.loadModel(path, modelParams: params);
+      log?.info('Native engine loadModel() returned successfully.', source: 'LLM');
       progressTimer.cancel();
 
       if (_loadingCancelled) {
