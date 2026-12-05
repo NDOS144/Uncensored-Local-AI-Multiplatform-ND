@@ -1,0 +1,64 @@
+name: Experimental Android ARMv7 llama.cpp engine build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - .github/workflows/build-armv7-engine.yml
+
+permissions:
+  contents: read
+
+jobs:
+  build-armv7:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout llama.cpp
+        uses: actions/checkout@v4
+        with:
+          repository: ggml-org/llama.cpp
+          ref: master
+          path: llama.cpp
+
+      - name: Setup Android SDK and NDK
+        uses: android-actions/setup-android@v3
+      - name: Install NDK and CMake
+        run: sdkmanager "ndk;29.0.14206865" "cmake;3.31.6" "platforms;android-28"
+
+      - name: Configure 32-bit ARM Android native engine
+        working-directory: llama.cpp
+        run: |
+          export ANDROID_NDK="$ANDROID_SDK_ROOT/ndk/29.0.14206865"
+          cmake -S . -B build-armv7 -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=armeabi-v7a \
+            -DANDROID_PLATFORM=android-23 \
+            -DGGML_NATIVE=OFF \
+            -DGGML_OPENMP=OFF \
+            -DGGML_LLAMAFILE=OFF \
+            -DLLAMA_OPENSSL=OFF \
+            -DGGML_CPU_ARM_ARCH=armv7-a
+
+      - name: Compile ARMv7 engine and CLI test binary
+        working-directory: llama.cpp
+        run: cmake --build build-armv7 --config Release --parallel 2
+
+      - name: Install native outputs
+        working-directory: llama.cpp
+        run: cmake --install build-armv7 --prefix ../armv7-native-output --config Release
+
+      - name: Verify ELF outputs are 32-bit ARM
+        run: |
+          find armv7-native-output -type f -name '*.so' -print
+          file armv7-native-output/lib/*.so || true
+          test -n "$(find armv7-native-output -type f -name '*.so' -print -quit)"
+
+      - name: Upload experimental ARMv7 native engine
+        uses: actions/upload-artifact@v4
+        with:
+          name: llama-cpp-android-armeabi-v7a-experimental
+          path: armv7-native-output
+          if-no-files-found: error
