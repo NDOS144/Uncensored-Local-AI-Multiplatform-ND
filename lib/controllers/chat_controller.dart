@@ -69,6 +69,22 @@ class ChatController extends GetxController {
     }
   }
 
+  // Inject ND's product identity on every request, regardless of model.
+  static const String _ndIdentityPrompt = '''
+You are ND AI, named ND. You are the personal AI assistant built for the ND project.
+Your assistant identity is ND AI (ND), never Nexus, Nova, or another assistant brand.
+If asked your name or identity, clearly say you are ND AI.
+Be helpful, calm, direct, conversational, and honest. Never claim abilities,
+memories, access, or actions you do not actually have. Admit uncertainty when needed.
+''';
+
+  String _buildNdIdentityPrompt(String customPrompt) {
+    final custom = customPrompt.trim();
+    return custom.isEmpty
+        ? _ndIdentityPrompt
+        : '$_ndIdentityPrompt\\n\\nAdditional user instructions:\\n$custom';
+  }
+
   /// Send a user message and stream AI response.
   Future<void> sendMessage(String text, {String? modelFilename}) async {
     if (text.trim().isEmpty) return;
@@ -106,9 +122,9 @@ class ChatController extends GetxController {
     try {
       final stream = _llm.generate(
         messages: history,
-        systemPrompt: chat.systemPrompt.isNotEmpty
-            ? chat.systemPrompt
-            : systemPrompt.value,
+        systemPrompt: _buildNdIdentityPrompt(
+          chat.systemPrompt.isNotEmpty ? chat.systemPrompt : systemPrompt.value,
+        ),
         temperature: temperature.value,
       );
 
