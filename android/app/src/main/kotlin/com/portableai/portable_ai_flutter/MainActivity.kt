@@ -23,7 +23,19 @@ class MainActivity : FlutterActivity() {
                         try {
                             val value: Any? = when (call.method) {
                                 "initialize" -> ndEngine.initialize()
-                                "loadModel" -> ndEngine.loadModel(call.argument<String>("path") ?: "")
+                                "loadModel" -> {
+                                    val modelPath = call.argument<String>("path") ?: ""
+                                    val loaded = ndEngine.loadModel(modelPath)
+                                    if (loaded == 0) {
+                                        getSharedPreferences("nd_resident_ai", MODE_PRIVATE)
+                                            .edit().putString("last_model_path", modelPath).apply()
+                                        val serviceIntent = android.content.Intent(this, NdResidentAiService::class.java)
+                                            .setAction(NdResidentAiService.ACTION_KEEP_RESIDENT)
+                                        if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(serviceIntent)
+                                        else startService(serviceIntent)
+                                    }
+                                    loaded
+                                }
                                 "generate" -> ndEngine.generate(call.argument<String>("prompt") ?: "", call.argument<Int>("maxTokens") ?: 96)
                                 "primePrompt" -> ndEngine.primePrompt(call.argument<String>("prompt") ?: "")
                                 "unload" -> { ndEngine.unload(); true }
@@ -41,8 +53,9 @@ class MainActivity : FlutterActivity() {
             }
     }
 
+    // Do not unload the process-wide native model when the Flutter Activity is
+    // destroyed. NdResidentAiService keeps the process alive while resident.
     override fun onDestroy() {
-        nativeWorker.execute { try { ndEngine.unload() } catch (_: Throwable) {} }
         nativeWorker.shutdown()
         super.onDestroy()
     }
