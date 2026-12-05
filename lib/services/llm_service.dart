@@ -7,10 +7,12 @@ import 'package:path/path.dart' as p;
 import 'wakelock_service.dart';
 import 'chat_storage_service.dart';
 import 'log_service.dart';
+import 'nd_native_engine.dart';
 
 class LlmService extends GetxService {
   LlamaEngine? _engine;
   LlamaBackend? _backend;
+  NdNativeEngine? _ndNative;
   final isLoaded = false.obs;
   final isGenerating = false.obs;
   final loadedModelPath = ''.obs;
@@ -61,8 +63,10 @@ class LlmService extends GetxService {
       if (_loadingCancelled) { _resetLoadingState(); return; }
     }
     try {
+      if (!Platform.isAndroid) {
       _backend = LlamaBackend();
       _engine = LlamaEngine(_backend!);
+      }
     } catch (e) {
       _backend = null; _engine = null; _resetLoadingState();
       log?.error('Engine init failed: ' + e.toString(), source: 'LLM');
@@ -81,7 +85,24 @@ class LlmService extends GetxService {
       if (_loadingCancelled) {
         progressTimer.cancel(); await _fullTeardown(); _resetLoadingState(); return;
       }
-      final contextSize = Platform.isAndroid ? 768 : 2048;
+      if (Platform.isAndroid) {
+        _ndNative = NdNativeEngine();
+        final initResult = await _ndNative!.initialize();
+        if (initResult != 0) throw Exception('ND native engine initialization failed ($initResult).');
+        final nativeResult = await _ndNative!.loadModel(path);
+        if (nativeResult != 0) throw Exception('ND native model load failed ($nativeResult). Check device RAM and GGUF compatibility.');
+        progressTimer.cancel();
+        if (_loadingCancelled) { await _fullTeardown(); _resetLoadingState(); return; }
+        loadingProgress.value = 1.0;
+        loadingStatusMsg.value = 'Ready!';
+        isLoaded.value = true;
+        loadedModelPath.value = path;
+        log?.info('Original ND native engine loaded model: ' + filename, source: 'LLM');
+        await wakelockService?.enableForInference(modelName: p.basenameWithoutExtension(path));
+        await Future.delayed(const Duration(milliseconds: 300));
+        return;
+      }
+      final contextSize = 2048;
       final storage = Get.find<ChatStorageService>();
       final parsedBackend = Platform.isAndroid ? GpuBackend.cpu : (storage.backendType == 'vulkan' ? GpuBackend.vulkan : storage.backendType == 'opencl' ? GpuBackend.opencl : GpuBackend.cpu);
       final userGpuLayers = Platform.isAndroid ? 0 : storage.gpuLayers;
@@ -123,6 +144,10 @@ class LlmService extends GetxService {
     final stopwatch = Stopwatch()..start(); int tokenCount = 0; String buffer = '';
     try {
       final prompt = _buildPrompt(messages, systemPrompt);
+      if (Platform.isAndroid && _ndNative != null) {
+        final response = await _ndNative!.generate(prompt, 160);
+        if (response.isNotEmpty) yield response;
+      } else {
       await for (final token in _engine!.generate(prompt)) {
         tokenCount++;
         if (stopwatch.elapsedMilliseconds > 0) tokensPerSecond.value = tokenCount / (stopwatch.elapsedMilliseconds / 1000);
@@ -134,6 +159,7 @@ class LlmService extends GetxService {
         if (buffer.length > 40) { final safe = buffer.substring(0, buffer.length - 30); buffer = buffer.substring(buffer.length - 30); yield safe; }
       }
       if (buffer.isNotEmpty) { final cleaned = buffer.replaceAll(_stopPatterns, '').replaceAll(_userTurnPattern, '').trim(); if (cleaned.isNotEmpty) yield cleaned; }
+      }
     } finally {
       stopwatch.stop(); lastGenerationTokens.value = tokenCount; lastGenerationSpeed.value = tokensPerSecond.value; isGenerating.value = false;
     }
@@ -145,6 +171,11 @@ class LlmService extends GetxService {
     isGenerating.value = true; tokensPerSecond.value = 0.0;
     final stopwatch = Stopwatch()..start(); int tokenCount = 0;
     try {
+      if (Platform.isAndroid && _ndNative != null) {
+        final prompt = _buildPrompt(messages.map((m) => {'role': m.role, 'content': m.content}).toList(), null);
+        final response = await _ndNative!.generate(prompt, params.maxTokens);
+        if (response.isNotEmpty) yield response;
+      } else {
       await for (final chunk in _engine!.create(messages, params: params, toolChoice: ToolChoice.none)) {
         final choice = chunk.choices.isNotEmpty ? chunk.choices.first : null;
         final content = choice?.delta.content;
@@ -153,18 +184,22 @@ class LlmService extends GetxService {
         if (stopwatch.elapsedMilliseconds > 0) tokensPerSecond.value = tokenCount / (stopwatch.elapsedMilliseconds / 1000);
         yield content;
       }
+      }
     } finally {
       stopwatch.stop(); lastGenerationTokens.value = tokenCount; lastGenerationSpeed.value = tokensPerSecond.value; isGenerating.value = false;
     }
   }
 
   Future<int> countTokens(String text) async {
-    if (_engine == null || !isLoaded.value) return 0;
+    if (!isLoaded.value) return 0;
+    if (Platform.isAndroid && _ndNative != null) return 0;
+    if (_engine == null) return 0;
     try { return await _engine!.getTokenCount(text); } catch (_) { return 0; }
   }
   Future<void> stopGeneration() async { _generateSub?.cancel(); _generateSub = null; _engine?.cancelGeneration(); isGenerating.value = false; }
   Future<void> _fullTeardown() async {
     if (_engine != null) { try { await _engine!.dispose(); } catch (_) {} _engine = null; }
+    if (_ndNative != null) { try { await _ndNative!.unload(); } catch (_) {} _ndNative = null; }
     _backend = null; isLoaded.value = false; loadedModelPath.value = ''; tokensPerSecond.value = 0.0;
   }
   Future<void> unloadModel() async {
