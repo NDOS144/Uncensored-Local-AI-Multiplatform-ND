@@ -138,7 +138,7 @@ class LlmService extends GetxService {
   static final _userTurnPattern = RegExp(r'<\|user\|>|<\|im_start\|>\s*user|<start_of_turn>\s*user|\[INST\]');
 
   Stream<String> generate({required List<Map<String, String>> messages, String? systemPrompt, double temperature = 0.7}) async* {
-    if (_engine == null || !isLoaded.value) throw StateError('No model loaded. Call loadModel() first.');
+    if (!isLoaded.value || (Platform.isAndroid ? _ndNative == null : _engine == null)) throw StateError('No model loaded. Call loadModel() first.');
     if (isGenerating.value) throw StateError('Another generation is already in progress.');
     isGenerating.value = true; tokensPerSecond.value = 0.0;
     final stopwatch = Stopwatch()..start(); int tokenCount = 0; String buffer = '';
