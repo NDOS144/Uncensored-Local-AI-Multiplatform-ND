@@ -6,9 +6,9 @@ plugins {
 
 extensions.configure<com.android.build.api.dsl.ApplicationExtension>("android") {
     namespace = "com.portableai.portable_ai_flutter"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 36
 
-    ndkVersion = "27.2.12479018"
+    ndkVersion = "28.2.13676358"
 
     defaultConfig {
         applicationId = "com.portableai.portable_ai_flutter"
