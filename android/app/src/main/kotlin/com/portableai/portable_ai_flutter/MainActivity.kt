@@ -1,6 +1,8 @@
 package com.portableai.portable_ai_flutter
 
 import android.os.Handler
+import android.content.pm.PackageManager
+import rikka.shizuku.Shizuku
 import android.os.Looper
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -15,6 +17,45 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "nd_shizuku")
+            .setMethodCallHandler { call, result ->
+                try {
+                    when (call.method) {
+                        "status" -> {
+                            val managerInstalled = try {
+                                packageManager.getPackageInfo("moe.shizuku.privileged.api", 0)
+                                true
+                            } catch (_: PackageManager.NameNotFoundException) { false }
+                            val running = Shizuku.pingBinder()
+                            val granted = running && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
+                            result.success(mapOf(
+                                "managerInstalled" to managerInstalled,
+                                "running" to running,
+                                "permissionGranted" to granted,
+                                "uid" to if (running) Shizuku.getUid() else -1
+                            ))
+                        }
+                        "requestPermission" -> {
+                            if (Shizuku.pingBinder()) {
+                                if (Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) {
+                                    result.success(true)
+                                } else {
+                                    Shizuku.requestPermission(731)
+                                    result.success(false)
+                                }
+                            } else result.success(false)
+                        }
+                        "openManager" -> {
+                            val launch = packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api")
+                            if (launch != null) { startActivity(launch); result.success(true) }
+                            else result.success(false)
+                        }
+                        else -> result.notImplemented()
+                    }
+                } catch (error: Throwable) {
+                    result.error("ND_SHIZUKU", error.message, null)
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
