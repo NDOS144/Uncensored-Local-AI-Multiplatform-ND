@@ -18,10 +18,17 @@ subprojects {
 
 subprojects {
     project.evaluationDependsOn(":app")
-    afterEvaluate {
+
+    // Configure Android library projects when their plugin is applied,
+    // rather than registering afterEvaluate after evaluation has begun.
+    plugins.withId("com.android.library") {
         extensions.findByName("android")?.let { androidExtension ->
             androidExtension.javaClass.methods
-                .firstOrNull { it.name == "setCompileSdk" && it.parameterCount == 1 && it.parameterTypes[0] == Int::class.javaPrimitiveType }
+                .firstOrNull {
+                    it.name == "setCompileSdk" &&
+                        it.parameterCount == 1 &&
+                        it.parameterTypes[0] == Int::class.javaPrimitiveType
+                }
                 ?.invoke(androidExtension, 36)
         }
     }
