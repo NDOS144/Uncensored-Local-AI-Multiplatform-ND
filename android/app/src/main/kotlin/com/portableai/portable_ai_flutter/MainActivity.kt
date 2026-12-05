@@ -110,8 +110,11 @@ class MainActivity : FlutterActivity() {
                     }
                 }
             }
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
-            .setMethodCallHandler { call, result ->
+        nativeStreamChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
+        ndEngine.setTokenListener { token ->
+            mainHandler.post { nativeStreamChannel?.invokeMethod("nativeToken", token) }
+        }
+        nativeStreamChannel!!.setMethodCallHandler { call, result ->
                 when (call.method) {
                     "initialize", "loadModel", "generate", "primePrompt", "unload",
                     "architecture", "performanceStats" -> nativeWorker.execute {
