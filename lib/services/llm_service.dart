@@ -177,6 +177,12 @@ class LlmService extends GetxService {
     for (final msg in messages) { final role = msg['role'] ?? 'user'; buffer.writeln('<|' + role + '|>'); buffer.writeln(msg['content'] ?? ''); buffer.writeln('<|end|>'); }
     buffer.writeln('<|assistant|>'); return buffer.toString();
   }
+  void _resetLoadingState() {
+    isLoadingModel.value = false;
+    loadingProgress.value = 0.0;
+    loadingStatusMsg.value = '';
+  }
+
   @override
   void onClose() { unloadModel(); super.onClose(); }
 }
