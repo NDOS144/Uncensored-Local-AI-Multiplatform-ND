@@ -24,6 +24,8 @@ dependencies:
   cupertino_icons: ^1.0.8
   wakelock_plus: ^1.2.10
   flutter_foreground_task: ^9.2.2
+  speech_to_text: ^7.3.0
+  flutter_tts: ^4.2.3
 
 dev_dependencies:
   flutter_test:
