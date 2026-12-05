@@ -6,6 +6,7 @@ import '../controllers/chat_controller.dart';
 import '../controllers/model_controller.dart';
 import '../controllers/theme_controller.dart';
 import '../services/llm_service.dart';
+import '../services/nd_voice_service.dart';
 import '../widgets/chat_sidebar.dart';
 import '../widgets/chat_bubble.dart';
 import '../widgets/typing_indicator.dart';
@@ -26,6 +27,8 @@ class _HomeScreenState extends State<HomeScreen> {
   final _themeCtrl = Get.find<ThemeController>();
   final _msgController = TextEditingController();
   final _scrollController = ScrollController();
+  final _voice = NdVoiceService();
+  bool _isListeningForVoice = false;
   bool _sidebarOpen = true;
   bool _autoScrollToBottom = true;
   String? _lastRenderedChatId;
@@ -75,6 +78,27 @@ class _HomeScreenState extends State<HomeScreen> {
         );
       }
     });
+  }
+
+  Future<void> _toggleVoiceInput() async {
+    if (_isListeningForVoice) {
+      await _voice.stopListening();
+      if (mounted) setState(() => _isListeningForVoice = false);
+      return;
+    }
+    final started = await _voice.startListening(onResult: (recognized, isFinal) {
+      if (!mounted || recognized.isEmpty) return;
+      setState(() => _msgController.text = recognized);
+      if (isFinal) {
+        _voice.stopListening();
+        setState(() => _isListeningForVoice = false);
+        _send();
+      }
+    });
+    if (mounted) {
+      setState(() => _isListeningForVoice = started);
+      if (!started) Get.snackbar('Voice input unavailable', 'Allow microphone access and check that speech recognition is available on this device.', snackPosition: SnackPosition.BOTTOM);
+    }
   }
 
   void _send() {
