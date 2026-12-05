@@ -5,10 +5,12 @@ import '../models/chat_model.dart';
 import '../models/message_model.dart';
 import '../services/llm_service.dart';
 import '../services/chat_storage_service.dart';
+import '../services/phone_control_service.dart';
 
 class ChatController extends GetxController {
   final LlmService _llm = Get.find<LlmService>();
   final ChatStorageService _storage = Get.find<ChatStorageService>();
+  final PhoneControlService _phoneControl = PhoneControlService();
 
   final chats = <ChatModel>[].obs;
   final activeChatId = RxnString();
@@ -90,6 +92,19 @@ memories, access, or actions you do not actually have. Admit uncertainty when ne
     if (text.trim().isEmpty) return;
     final chat = activeChat;
     if (chat == null) return;
+
+    // Execute explicitly recognized Android phone commands locally before asking the LLM.
+    // Unrecognized messages continue through the normal chat/model path.
+    final phoneReply = await _phoneControl.handleCommand(text);
+    if (phoneReply != null) {
+      chat.messages.add(MessageModel(role: MessageRole.user, content: text.trim()));
+      chat.messages.add(MessageModel(role: MessageRole.assistant, content: phoneReply));
+      chat.autoTitle();
+      chat.updatedAt = DateTime.now();
+      _storage.saveChat(chat);
+      chats.refresh();
+      return;
+    }
 
     // Add user message
     final userMsg = MessageModel(role: MessageRole.user, content: text.trim());
