@@ -44,10 +44,18 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _scrollController.addListener(_handleChatScroll);
+    _chatCtrl.onVoiceReplyComplete = () {
+      if (mounted && _chatCtrl.handsFreeVoiceMode && !_isListeningForVoice) {
+        _toggleVoiceInput();
+      }
+    };
   }
 
   @override
   void dispose() {
+    _chatCtrl.onVoiceReplyComplete = null;
+    _chatCtrl.handsFreeVoiceMode = false;
+    _voice.dispose();
     _scrollController.removeListener(_handleChatScroll);
     _scrollController.dispose();
     _msgController.dispose();
@@ -78,6 +86,21 @@ class _HomeScreenState extends State<HomeScreen> {
         );
       }
     });
+  }
+
+  Future<void> _toggleHandsFreeMode() async {
+    final enabled = !_chatCtrl.handsFreeVoiceMode;
+    _chatCtrl.handsFreeVoiceMode = enabled;
+    if (mounted) setState(() {});
+    if (enabled) {
+      Get.snackbar('Hands-free voice enabled', 'Speak to ND. It will listen again after each spoken reply.', snackPosition: SnackPosition.BOTTOM);
+      if (!_isListeningForVoice) await _toggleVoiceInput();
+    } else {
+      await _voice.stopListening();
+      await _voice.stopSpeaking();
+      if (mounted) setState(() => _isListeningForVoice = false);
+      Get.snackbar('Hands-free voice disabled', 'You can still use the microphone button for one-time voice input.', snackPosition: SnackPosition.BOTTOM);
+    }
   }
 
   Future<void> _toggleVoiceInput() async {
@@ -1102,6 +1125,17 @@ class _HomeScreenState extends State<HomeScreen> {
                   contentPadding: const EdgeInsets.fromLTRB(24, 14, 8, 14),
                 ),
                 onSubmitted: (_) => _send(),
+              ),
+            ),
+
+            // Hands-free conversation toggle
+            Padding(
+              padding: const EdgeInsets.only(right: 4, bottom: 6),
+              child: _circleButton(
+                icon: _chatCtrl.handsFreeVoiceMode ? Icons.record_voice_over_rounded : Icons.headset_mic_rounded,
+                color: _chatCtrl.handsFreeVoiceMode ? AppColors.green : context.textD,
+                onTap: _toggleHandsFreeMode,
+                tooltip: _chatCtrl.handsFreeVoiceMode ? 'Turn off hands-free mode' : 'Enable hands-free voice conversation',
               ),
             ),
 
