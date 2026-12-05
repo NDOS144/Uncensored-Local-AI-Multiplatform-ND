@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 
 import '../theme/app_colors.dart';
@@ -154,6 +155,79 @@ class _SettingsBody extends StatelessWidget {
                     },
                   ),
                 ),
+              ],
+
+              if (Platform.isAndroid) ...[
+                _sectionHeader(context, 'Shizuku Next'),
+                const SizedBox(height: 12),
+                _card(
+                  context,
+                  child: FutureBuilder<Map<dynamic, dynamic>>(
+                    future: const MethodChannel('nd_shizuku').invokeMapMethod<dynamic, dynamic>('status')
+                        .then((value) => value ?? <dynamic, dynamic>{}),
+                    builder: (context, snapshot) {
+                      final status = snapshot.data ?? <dynamic, dynamic>{};
+                      final installed = status['managerInstalled'] == true;
+                      final running = status['running'] == true;
+                      final granted = status['permissionGranted'] == true;
+                      final label = !installed
+                          ? 'Shizuku Next not detected'
+                          : !running
+                              ? 'Shizuku service is not running'
+                              : granted
+                                  ? 'Connected • permission granted'
+                                  : 'Running • ND permission not granted';
+                      final color = granted ? AppColors.green : AppColors.orange;
+                      return Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(children: [
+                              Icon(Icons.admin_panel_settings_rounded, color: AppColors.accent, size: 22),
+                              const SizedBox(width: 10),
+                              Expanded(child: Text(label, style: TextStyle(color: context.text, fontSize: 14, fontWeight: FontWeight.w600))),
+                              if (snapshot.connectionState == ConnectionState.waiting)
+                                const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                              else
+                                Icon(granted ? Icons.check_circle_rounded : Icons.info_outline_rounded, color: color, size: 18),
+                            ]),
+                            const SizedBox(height: 8),
+                            Text(
+                              'Optional Android system bridge. ND only receives Shizuku access after you approve it. ADB-mode access is limited by Android.',
+                              style: TextStyle(color: context.textD, fontSize: 12, height: 1.4),
+                            ),
+                            const SizedBox(height: 12),
+                            Wrap(spacing: 8, runSpacing: 8, children: [
+                              OutlinedButton.icon(
+                                onPressed: () async {
+                                  final ok = await const MethodChannel('nd_shizuku').invokeMethod<bool>('openManager') ?? false;
+                                  if (!ok) Get.snackbar('Shizuku Next', 'Install Shizuku Next and start its service first.', snackPosition: SnackPosition.BOTTOM);
+                                },
+                                icon: const Icon(Icons.open_in_new_rounded, size: 16),
+                                label: const Text('Open Shizuku Next'),
+                              ),
+                              ElevatedButton.icon(
+                                onPressed: () async {
+                                  final ok = await const MethodChannel('nd_shizuku').invokeMethod<bool>('requestPermission') ?? false;
+                                  if (ok) {
+                                    Get.snackbar('Shizuku Connected', 'ND already has Shizuku permission.', snackPosition: SnackPosition.BOTTOM);
+                                  } else {
+                                    Get.snackbar('Permission Request', 'Approve ND in Shizuku Next, then reopen Settings to refresh status.', snackPosition: SnackPosition.BOTTOM);
+                                  }
+                                },
+                                icon: const Icon(Icons.link_rounded, size: 16),
+                                label: const Text('Connect ND'),
+                                style: ElevatedButton.styleFrom(backgroundColor: AppColors.accent, foregroundColor: Colors.white),
+                              ),
+                            ]),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(height: 28),
               ],
 
               const SizedBox(height: 28),
