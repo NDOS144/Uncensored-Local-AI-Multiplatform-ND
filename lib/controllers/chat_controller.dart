@@ -169,6 +169,7 @@ memories, access, or actions you do not actually have. Admit uncertainty when ne
       chat.updatedAt = DateTime.now();
       _storage.saveChat(chat);
       chats.refresh();
+      if (aiMsg.content.isNotEmpty) await _voice.speak(aiMsg.content);
     }
   }
 
