@@ -152,7 +152,10 @@ class NdVoiceService {
     }
   }
 
-  Future<void> stopSpeaking() async {\n    _streamSpeechBuffer = '';\n    await _tts.stop();\n  }
+  Future<void> stopSpeaking() async {
+    _streamSpeechBuffer = '';
+    await _tts.stop();
+  }
 
   Future<void> dispose() async {
     await stopListening();
