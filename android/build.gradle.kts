@@ -15,8 +15,16 @@ subprojects {
     val newSubprojectBuildDir: Directory = newBuildDir.dir(project.name)
     project.layout.buildDirectory.value(newSubprojectBuildDir)
 }
+
 subprojects {
     project.evaluationDependsOn(":app")
+    afterEvaluate {
+        extensions.findByName("android")?.let { androidExtension ->
+            androidExtension.javaClass.methods
+                .firstOrNull { it.name == "setCompileSdk" && it.parameterCount == 1 && it.parameterTypes[0] == Int::class.javaPrimitiveType }
+                ?.invoke(androidExtension, 36)
+        }
+    }
 }
 
 tasks.register<Delete>("clean") {
