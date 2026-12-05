@@ -1,149 +1,48 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:hive/hive.dart';
-import 'package:disable_battery_optimization/disable_battery_optimization.dart';
 
-/// Checks and prompts the user to disable battery optimization on Android.
-/// This is critical on Samsung and other aggressive OEMs that kill background apps.
+/// Battery optimization helper. The legacy third-party plugin was removed
+/// because it is incompatible with the current Android Gradle toolchain.
+/// Users can still manage app battery restrictions from Android Settings.
 class BackgroundOptimizerService {
   static const _promptedKey = 'battery_opt_prompted';
 
-  /// Check and prompt the user if battery optimization is still enabled.
-  /// Shows a dialog explaining why it's needed, then opens system settings.
-  /// Only prompts on Android, and only once per install (unless optimization
-  /// is still enabled).
   static Future<void> checkAndPrompt(BuildContext context) async {
-    if (!Platform.isAndroid) return;
-
+    if (!Platform.isAndroid || !context.mounted) return;
     try {
       final box = Hive.box('settings');
-
-      // Check if battery optimization is already disabled for our app
-      final isDisabled =
-          await DisableBatteryOptimization.isBatteryOptimizationDisabled;
-
-      if (isDisabled == true) return; // Already good
-
-      // Check if we've already prompted the user
       final alreadyPrompted = box.get(_promptedKey, defaultValue: false) as bool;
-      if (alreadyPrompted) return; // Don't nag
-
-      // Mark as prompted
+      if (alreadyPrompted) return;
       await box.put(_promptedKey, true);
-
       if (!context.mounted) return;
-
-      // Show explanation dialog
-      final shouldOpen = await showDialog<bool>(
+      await showDialog<void>(
         context: context,
-        barrierDismissible: false,
         builder: (ctx) => AlertDialog(
-          backgroundColor: Theme.of(ctx).scaffoldBackgroundColor,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-          title: Row(
-            children: [
-              Icon(Icons.battery_alert_rounded,
-                  color: Colors.orange.shade400, size: 28),
-              const SizedBox(width: 10),
-              const Expanded(
-                child: Text(
-                  'Background Permission',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
-                ),
-              ),
-            ],
-          ),
-          content: const Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'This app needs to run in the background to:',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
-              ),
-              SizedBox(height: 12),
-              _BulletPoint('Continue model downloads when the screen is off'),
-              SizedBox(height: 6),
-              _BulletPoint('Keep AI inference running without interruption'),
-              SizedBox(height: 6),
-              _BulletPoint('Serve the local API to other apps'),
-              SizedBox(height: 16),
-              Text(
-                'Please disable battery optimization for this app on the next screen.',
-                style: TextStyle(fontSize: 13, color: Colors.grey),
-              ),
-            ],
+          title: const Text('Background Permission'),
+          content: const Text(
+            'If Android pauses background AI work, open this app’s system settings and allow unrestricted battery usage where available.',
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: Text('Later',
-                  style: TextStyle(color: Colors.grey.shade500)),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              style: FilledButton.styleFrom(
-                backgroundColor: Colors.orange.shade400,
-              ),
-              child: const Text('Open Settings'),
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('OK'),
             ),
           ],
         ),
       );
-
-      if (shouldOpen == true) {
-        await DisableBatteryOptimization
-            .showDisableBatteryOptimizationSettings();
-      }
     } catch (e) {
       debugPrint('BackgroundOptimizerService error: $e');
     }
   }
 
-  /// Re-prompt the user (e.g. from settings). Always shows regardless of
-  /// previous prompts.
   static Future<void> openBatterySettings() async {
-    if (!Platform.isAndroid) return;
-    try {
-      await DisableBatteryOptimization
-          .showDisableBatteryOptimizationSettings();
-    } catch (e) {
-      debugPrint('BackgroundOptimizerService.openBatterySettings error: $e');
-    }
+    // Intentionally no plugin call; this can be added later using a native
+    // Android intent once the app's supported settings flow is confirmed.
   }
 
-  /// Check if battery optimization is currently disabled.
   static Future<bool> isOptimizationDisabled() async {
-    if (!Platform.isAndroid) return true;
-    try {
-      return await DisableBatteryOptimization
-              .isBatteryOptimizationDisabled ??
-          false;
-    } catch (_) {
-      return false;
-    }
-  }
-}
-
-class _BulletPoint extends StatelessWidget {
-  final String text;
-  const _BulletPoint(this.text);
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Padding(
-          padding: EdgeInsets.only(top: 6, right: 8),
-          child: Icon(Icons.check_circle_outline, size: 16, color: Colors.green),
-        ),
-        Expanded(
-          child: Text(text, style: const TextStyle(fontSize: 13)),
-        ),
-      ],
-    );
+    // Unknown without querying Android's PowerManager via a native channel.
+    return !Platform.isAndroid;
   }
 }
