@@ -30,7 +30,7 @@ class _ImportedModelsBody extends StatelessWidget {
     ])));
     return ListView(padding:const EdgeInsets.fromLTRB(16,16,16,24),children:[Text('Imported models',style:TextStyle(color:context.textM,fontSize:13,fontWeight:FontWeight.w600)),const SizedBox(height:12),
      ...imported.map((m)=>_ImportedModelTile(model:m,ctrl:ctrl,active:ctrl.selectedModelFilename.value==m.filename&&ctrl.isModelLoaded)),...loose.map((f)=>_LocalModelTile(filename:f,ctrl:ctrl))]);
-   }))),
+   })),
   ]);
  }
 }
