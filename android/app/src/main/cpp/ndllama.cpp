@@ -37,7 +37,7 @@ static size_t complete_utf8_prefix(const std::string &text) {
 
 extern "C"
 JNIEXPORT jstring JNICALL
-Java_com_portableai_portable_1ai_1flutter_MainActivity_nativeGetModelArchitecture(
+Java_com_portableai_portable_1ai_1flutter_NativeNdEngine_nativeGetModelArchitecture(
         JNIEnv *env, jobject /* thiz */) {
     std::lock_guard<std::mutex> lock(g_model_mutex);
     if (g_model == nullptr) return env->NewStringUTF("unknown");
@@ -50,7 +50,7 @@ Java_com_portableai_portable_1ai_1flutter_MainActivity_nativeGetModelArchitectur
 
 extern "C"
 JNIEXPORT jstring JNICALL
-Java_com_portableai_portable_1ai_1flutter_MainActivity_nativeGetLastPerfStats(
+Java_com_portableai_portable_1ai_1flutter_NativeNdEngine_nativeGetLastPerfStats(
         JNIEnv *env, jobject /* thiz */) {
     std::lock_guard<std::mutex> lock(g_model_mutex);
     return env->NewStringUTF(g_last_perf_stats.c_str());
@@ -58,7 +58,7 @@ Java_com_portableai_portable_1ai_1flutter_MainActivity_nativeGetLastPerfStats(
 
 extern "C"
 JNIEXPORT jint JNICALL
-Java_com_portableai_portable_1ai_1flutter_MainActivity_nativeInitialize(
+Java_com_portableai_portable_1ai_1flutter_NativeNdEngine_nativeInitialize(
         JNIEnv* /* env */, jobject /* thiz */) {
     llama_backend_init();
     return 0;
@@ -66,7 +66,7 @@ Java_com_portableai_portable_1ai_1flutter_MainActivity_nativeInitialize(
 
 extern "C"
 JNIEXPORT jint JNICALL
-Java_com_portableai_portable_1ai_1flutter_MainActivity_nativeLoadModel(
+Java_com_portableai_portable_1ai_1flutter_NativeNdEngine_nativeLoadModel(
         JNIEnv* env, jobject /* thiz */, jstring modelPath) {
     if (modelPath == nullptr) return -1;
     const char *pathChars = env->GetStringUTFChars(modelPath, nullptr);
@@ -143,7 +143,7 @@ Java_com_portableai_portable_1ai_1flutter_MainActivity_nativeLoadModel(
 
 extern "C"
 JNIEXPORT jint JNICALL
-Java_com_portableai_portable_1ai_1flutter_MainActivity_nativePrimePrompt(
+Java_com_portableai_portable_1ai_1flutter_NativeNdEngine_nativePrimePrompt(
         JNIEnv *env, jobject /* thiz */, jstring promptText) {
     if (promptText == nullptr) return -1;
     const char *promptChars = env->GetStringUTFChars(promptText, nullptr);
@@ -188,7 +188,7 @@ Java_com_portableai_portable_1ai_1flutter_MainActivity_nativePrimePrompt(
 
 extern "C"
 JNIEXPORT jstring JNICALL
-Java_com_portableai_portable_1ai_1flutter_MainActivity_nativeGenerate(
+Java_com_portableai_portable_1ai_1flutter_NativeNdEngine_nativeGenerate(
         JNIEnv *env, jobject thiz, jstring promptText, jint requestedMaxNewTokens) {
     if (promptText == nullptr) return env->NewStringUTF("Please enter a message.");
     const char *promptChars = env->GetStringUTFChars(promptText, nullptr);
@@ -343,7 +343,7 @@ Java_com_portableai_portable_1ai_1flutter_MainActivity_nativeGenerate(
 
 extern "C"
 JNIEXPORT void JNICALL
-Java_com_portableai_portable_1ai_1flutter_MainActivity_nativeUnloadModel(
+Java_com_portableai_portable_1ai_1flutter_NativeNdEngine_nativeUnloadModel(
         JNIEnv* /* env */, jobject /* thiz */) {
     std::lock_guard<std::mutex> lock(g_model_mutex);
     if (g_context != nullptr) { llama_free(g_context); g_context = nullptr; }
