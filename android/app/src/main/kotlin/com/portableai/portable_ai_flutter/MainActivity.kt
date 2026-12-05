@@ -73,10 +73,17 @@ class MainActivity : FlutterActivity() {
                             }
                             "volume" -> {
                                 val audio = getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
-                                val level = call.argument<Int>("level") ?: audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)
+                                val current = audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)
                                 val max = audio.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)
-                                audio.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, level.coerceIn(0, max), 0)
-                                "Volume set to ${level.coerceIn(0, max)} of $max"
+                                val adjust = call.argument<String>("adjust")
+                                val requested = when (adjust) {
+                                    "up" -> current + 1
+                                    "down" -> current - 1
+                                    else -> call.argument<Int>("level") ?: current
+                                }
+                                val level = requested.coerceIn(0, max)
+                                audio.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, level, 0)
+                                "Media volume set to $level of $max"
                             }
                             "brightness" -> {
                                 val level = (call.argument<Int>("level") ?: 128).coerceIn(1, 255)
