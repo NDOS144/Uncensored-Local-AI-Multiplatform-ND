@@ -4,6 +4,11 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+dependencies {
+    implementation("dev.rikka.shizuku:api:13.1.5")
+    implementation("dev.rikka.shizuku:provider:13.1.5")
+}
+
 extensions.configure<com.android.build.api.dsl.ApplicationExtension>("android") {
     namespace = "com.portableai.portable_ai_flutter"
     compileSdk = 36
