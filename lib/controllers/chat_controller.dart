@@ -20,6 +20,8 @@ class ChatController extends GetxController {
   final streamedResponse = ''.obs;
   final temperature = 0.7.obs;
   final systemPrompt = ''.obs;
+  bool handsFreeVoiceMode = false;
+  void Function()? onVoiceReplyComplete;
 
   StreamSubscription<String>? _genSub;
 
@@ -169,7 +171,10 @@ memories, access, or actions you do not actually have. Admit uncertainty when ne
       chat.updatedAt = DateTime.now();
       _storage.saveChat(chat);
       chats.refresh();
-      if (aiMsg.content.isNotEmpty) await _voice.speak(aiMsg.content);
+      if (aiMsg.content.isNotEmpty) {
+        await _voice.speak(aiMsg.content);
+        if (handsFreeVoiceMode) onVoiceReplyComplete?.call();
+      }
     }
   }
 
