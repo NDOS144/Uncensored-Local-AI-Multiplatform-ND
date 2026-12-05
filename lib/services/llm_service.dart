@@ -172,7 +172,7 @@ class LlmService extends GetxService {
     final stopwatch = Stopwatch()..start(); int tokenCount = 0;
     try {
       if (Platform.isAndroid && _ndNative != null) {
-        final prompt = _buildPrompt(messages.map((m) => {'role': m.role, 'content': m.content}).toList(), null);
+        final prompt = _buildPrompt(messages.map((m) => {'role': m.role.name, 'content': m.content}).toList(), null);
         final response = await _ndNative!.generate(prompt, params.maxTokens);
         if (response.isNotEmpty) yield response;
       } else {
