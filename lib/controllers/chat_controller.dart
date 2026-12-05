@@ -138,6 +138,7 @@ memories, access, or actions you do not actually have. Admit uncertainty when ne
     chat.messages.add(aiMsg);
     chats.refresh();
 
+    _voice.beginStreamingSpeech();
     try {
       final stream = _llm.generate(
         messages: history,
@@ -150,6 +151,7 @@ memories, access, or actions you do not actually have. Admit uncertainty when ne
       await for (final token in stream) {
         streamedResponse.value += token;
         aiMsg.content = streamedResponse.value;
+        _voice.addStreamingText(token);
         // Throttle UI refreshes
         chats.refresh();
       }
@@ -172,7 +174,7 @@ memories, access, or actions you do not actually have. Admit uncertainty when ne
       _storage.saveChat(chat);
       chats.refresh();
       if (aiMsg.content.isNotEmpty) {
-        await _voice.speak(aiMsg.content);
+        await _voice.finishStreamingSpeech();
         if (handsFreeVoiceMode) onVoiceReplyComplete?.call();
       }
     }
