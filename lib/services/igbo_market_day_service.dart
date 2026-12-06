@@ -24,74 +24,109 @@ class IgboMarketDayService {
     return '${weekdays[date.weekday - 1]}, ${date.day} ${months[date.month - 1]} ${date.year}';
   }
 
-  /// Answers market-day questions deterministically from the offline cycle.
-  /// Null means the message should continue through the regular AI model.
+  /// Resolves date and Igbo market-day questions using the device calendar,
+  /// never by asking the small language model to perform date arithmetic.
+  /// Null means this is not a recognized calendar question.
   String? answerQuestion(String question) {
     final q = question.toLowerCase().replaceAll(RegExp(r'[^a-z0-9/ -]'), ' ');
-    if (!RegExp(r'\b(market day|igbo calendar|igbo day|marketday|market days)\b').hasMatch(q)) {
-      return null;
-    }
+    final marketQuestion = RegExp(
+      r'\b(market day|igbo calendar|igbo day|marketday|market days|eke|orie|afo|nkwo)\b',
+    ).hasMatch(q);
+    final dateQuestion = RegExp(
+      r'\b(date|weekday|what day|which day|day of the week|today|tomorrow|yesterday|'
+      r'next week|next month|in \d+ days?|in \d+ weeks?|after \d+ days?|'
+      r'after \d+ weeks?|next monday|next tuesday|next wednesday|next thursday|'
+      r'next friday|next saturday|next sunday)\b',
+    ).hasMatch(q);
+    if (!marketQuestion && !dateQuestion) return null;
 
     final now = DateTime.now();
-    DateTime target = DateTime(now.year, now.month, now.day);
+    final today = DateTime(now.year, now.month, now.day);
+    DateTime target = today;
+
     if (RegExp(r'\b(tomorrow|next day)\b').hasMatch(q)) {
-      target = target.add(const Duration(days: 1));
+      target = today.add(const Duration(days: 1));
     } else if (RegExp(r'\b(yesterday)\b').hasMatch(q)) {
-      target = target.subtract(const Duration(days: 1));
+      target = today.subtract(const Duration(days: 1));
+    }
+
+    final relative = RegExp(r'\b(?:in|after)\s+(\d+)\s+(day|days|week|weeks)\b').firstMatch(q);
+    if (relative != null) {
+      final amount = int.parse(relative.group(1)!);
+      final unit = relative.group(2)!;
+      target = today.add(Duration(days: amount * (unit.startsWith('week') ? 7 : 1)));
+    }
+
+    if (RegExp(r'\bnext week\b').hasMatch(q)) {
+      target = today.add(const Duration(days: 7));
+    } else if (RegExp(r'\bnext month\b').hasMatch(q)) {
+      target = DateTime(today.year, today.month + 1, today.day);
+    }
+
+    const weekdayNames = <String, int>{
+      'monday': DateTime.monday, 'tuesday': DateTime.tuesday,
+      'wednesday': DateTime.wednesday, 'thursday': DateTime.thursday,
+      'friday': DateTime.friday, 'saturday': DateTime.saturday,
+      'sunday': DateTime.sunday,
+    };
+    for (final entry in weekdayNames.entries) {
+      if (RegExp('\\bnext \${entry.key}\\b').hasMatch(q)) {
+        final delta = (entry.value - today.weekday + 7) % 7;
+        target = today.add(Duration(days: delta == 0 ? 7 : delta));
+        break;
+      }
     }
 
     // Explicit numeric date: dd/mm/yyyy or dd-mm-yyyy.
     final numeric = RegExp(r'\b(\d{1,2})[/-](\d{1,2})[/-](\d{4})\b').firstMatch(q);
     if (numeric != null) {
-      final day = int.parse(numeric.group(1)!);
-      final month = int.parse(numeric.group(2)!);
-      final year = int.parse(numeric.group(3)!);
-      target = _validatedDate(year, month, day) ?? target;
+      target = _validatedDate(
+        int.parse(numeric.group(3)!),
+        int.parse(numeric.group(2)!),
+        int.parse(numeric.group(1)!),
+      ) ?? target;
     } else {
       const monthNames = <String, int>{
         'january': 1, 'february': 2, 'march': 3, 'april': 4,
         'may': 5, 'june': 6, 'july': 7, 'august': 8,
         'september': 9, 'october': 10, 'november': 11, 'december': 12,
       };
-      // Accept natural date wording such as "20th of this December",
-      // "20th of this month", "20 December", and "December 20th".
-      final monthFirst = RegExp(r'\b(january|february|march|april|may|june|july|august|september|october|november|december)\s+(\d{1,2})(?:st|nd|rd|th)?(?:\s+(\d{4}))?\b').firstMatch(q);
-      final dayFirst = RegExp(r'\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?(?:this\s+)?(january|february|march|april|may|june|july|august|september|october|november|december)(?:\s+(\d{4}))?\b').firstMatch(q);
-      final thisMonthDay = RegExp(r'\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?this\s+month\b').firstMatch(q);
-      final ordinalThisMonth = RegExp(r'\b(?:on\s+)?the\s+(\d{1,2})(?:st|nd|rd|th)?\s+(?:day\s+)?of\s+this\s+month\b').firstMatch(q);
-      if (thisMonthDay != null || ordinalThisMonth != null) {
-        final match = thisMonthDay ?? ordinalThisMonth!;
-        final day = int.parse(match.group(1)!);
-        target = _validatedDate(now.year, now.month, day) ?? target;
+      final monthFirst = RegExp(
+        r'\b(january|february|march|april|may|june|july|august|september|october|november|december)\s+(\d{1,2})(?:st|nd|rd|th)?(?:\s+(\d{4}))?\b',
+      ).firstMatch(q);
+      final dayFirst = RegExp(
+        r'\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?(?:this\s+)?(january|february|march|april|may|june|july|august|september|october|november|december)(?:\s+(\d{4}))?\b',
+      ).firstMatch(q);
+      final thisMonthDay = RegExp(
+        r'\b(?:on\s+)?(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?this\s+month\b',
+      ).firstMatch(q);
+      if (thisMonthDay != null) {
+        target = _validatedDate(today.year, today.month, int.parse(thisMonthDay.group(1)!)) ?? target;
       } else if (monthFirst != null) {
-        final month = monthNames[monthFirst.group(1)!]!;
-        final day = int.parse(monthFirst.group(2)!);
-        final year = int.tryParse(monthFirst.group(3)!) ?? now.year;
-        target = _validatedDate(year, month, day) ?? target;
+        target = _validatedDate(
+          int.tryParse(monthFirst.group(3)!) ?? today.year,
+          monthNames[monthFirst.group(1)!]!,
+          int.parse(monthFirst.group(2)!),
+        ) ?? target;
       } else if (dayFirst != null) {
-        final day = int.parse(dayFirst.group(1)!);
-        final month = monthNames[dayFirst.group(2)!]!;
-        final year = int.tryParse(dayFirst.group(3)!) ?? now.year;
-        target = _validatedDate(year, month, day) ?? target;
-      } else {
-        // Bare day number (e.g. "what about on 7") means that day in this month.
-        final dayOnly = RegExp(r'\b(?:on\s+)?(\d{1,2})(?:st|nd|rd|th)?\b').firstMatch(q);
-        if (dayOnly != null && RegExp(r'\b(on|the|date)\b').hasMatch(q)) {
-          final day = int.parse(dayOnly.group(1)!);
-          target = _validatedDate(now.year, now.month, day) ?? target;
-        }
+        target = _validatedDate(
+          int.tryParse(dayFirst.group(3)!) ?? today.year,
+          monthNames[dayFirst.group(2)!]!,
+          int.parse(dayFirst.group(1)!),
+        ) ?? target;
       }
     }
 
-    final dayName = marketDayFor(target);
-    if (target.year == now.year && target.month == now.month && target.day == now.day) {
-      return 'Today is $dayName.';
+    final formatted = _formatDate(target);
+    if (marketQuestion) {
+      return '$formatted is \${marketDayFor(target)} in the Igbo four-day market cycle.';
     }
-    if (target == DateTime(now.year, now.month, now.day).add(const Duration(days: 1))) {
-      return 'Tomorrow is $dayName.';
-    }
-    const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-    return '${months[target.month - 1]} ${target.day} is $dayName.';
+    return '$formatted falls on a \${_weekdayName(target.weekday)}.';
+  }
+
+  String _weekdayName(int weekday) {
+    const weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+    return weekdays[weekday - 1];
   }
 
   DateTime? _validatedDate(int year, int month, int day) {
