@@ -109,17 +109,33 @@ class NdWakeWordService {
         debug: false,
         modelType: 'zipformer2',
       );
-      // KWS keyword definitions are tokenized subword units, not plain prose.
-      // Sherpa's English GigaSpeech tokens use the ▁ word-boundary marker.
-      const keywordBuffer = '▁hey ▁nd';
-      final keywordBytes = utf8.encode(keywordBuffer);
+      // Sherpa KWS needs tokenized phrase aliases, not speech-to-text fuzzy matching.
+      // Include only phrases whose complete token sequence exists in this model's vocab.
+      const phraseAliases = <String, String>{
+        'Hey ND': '▁hey ▁nd',
+        'Hey Andy': '▁hey ▁andy',
+        'A and the': '▁a ▁and ▁the',
+        'Hey and the': '▁hey ▁and ▁the',
+        'Hi Andy': '▁hi ▁andy',
+        'Hello Andy': '▁hello ▁andy',
+        'Hey N.D.': '▁hey ▁nd',
+        'Hey indeed': '▁hey ▁indeed',
+        'Hi ND': '▁hi ▁nd',
+        'Okay Andy': '▁okay ▁andy',
+      };
       final tokenFile = await File('${directory.path}/${_requiredFiles[3]}').readAsString();
-      final tokenSet = tokenFile.split('\n').map((line) => line.trim().split(RegExp(r'\s+')).first.toLowerCase()).toSet();
-      for (final piece in keywordBuffer.split(' ')) {
-        if (!tokenSet.contains(piece.toLowerCase())) {
-          throw StateError('Wake phrase token "$piece" is not in the downloaded model vocabulary. Sherpa was stopped before native model creation.');
-        }
+      final tokenSet = tokenFile
+          .split('\n')
+          .where((line) => line.trim().isNotEmpty)
+          .map((line) => line.trim().split(RegExp(r'\s+')).first.toLowerCase())
+          .toSet();
+      final supportedPhrases = phraseAliases.entries.where((entry) =>
+          entry.value.split(' ').every((piece) => tokenSet.contains(piece.toLowerCase())));
+      final keywordBuffer = supportedPhrases.map((entry) => entry.value).join('\n');
+      if (!keywordBuffer.contains('▁hey ▁nd')) {
+        throw StateError('Primary wake phrase tokens are missing from Sherpa vocabulary.');
       }
+      final keywordBytes = utf8.encode(keywordBuffer);
       _spotter = sherpa.KeywordSpotter(
         sherpa.KeywordSpotterConfig(
           model: model,
