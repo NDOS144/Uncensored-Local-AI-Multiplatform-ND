@@ -91,6 +91,8 @@ Java_com_portableai_portable_1ai_1flutter_NativeNdEngine_nativeLoadModel(
     const bool largeModel = stat(path.c_str(), &modelInfo) == 0 && modelInfo.st_size >= (off_t)(850LL * 1024LL * 1024LL);
 
     llama_model_params modelParams = llama_model_default_params();
+    // Explicitly disable mmap for ND model loading; load weights through llama.cpp's non-mapped path.
+    modelParams.use_mmap = false;
     const auto modelLoadStart = std::chrono::steady_clock::now();
     g_model = llama_model_load_from_file(path.c_str(), modelParams);
     const double modelLoadMs = std::chrono::duration<double, std::milli>(
