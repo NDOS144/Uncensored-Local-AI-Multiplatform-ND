@@ -7,12 +7,14 @@ import '../services/llm_service.dart';
 import '../services/chat_storage_service.dart';
 import '../services/phone_control_service.dart';
 import '../services/nd_voice_service.dart';
+import '../services/igbo_market_day_service.dart';
 
 class ChatController extends GetxController {
   final LlmService _llm = Get.find<LlmService>();
   final ChatStorageService _storage = Get.find<ChatStorageService>();
   final PhoneControlService _phoneControl = PhoneControlService();
   final NdVoiceService _voice = NdVoiceService();
+  final IgboMarketDayService _igboCalendar = IgboMarketDayService();
 
   final chats = <ChatModel>[].obs;
   final activeChatId = RxnString();
@@ -98,7 +100,8 @@ memories, access, or actions you do not actually have. Admit uncertainty when ne
 LIVE DEVICE DATE AND TIME (refreshed for this message):
 Local date/time: $localTime
 Device timezone: $timezone
-Use this as the current date and time when asked. It comes from the phone clock
+${_igboCalendar.todayContext()}
+Use this as the current date and time when asked. When asked about Igbo market days, use the provided offline calendar information and do not guess. It comes from the phone clock
 and is available offline. Do not claim to have a live internet clock. For dates
 or times beyond this timestamp, explain uncertainty rather than guessing.
 ''';
@@ -124,6 +127,19 @@ or times beyond this timestamp, explain uncertainty rather than guessing.
     if (phoneReply != null) {
       chat.messages.add(MessageModel(role: MessageRole.user, content: text.trim()));
       chat.messages.add(MessageModel(role: MessageRole.assistant, content: phoneReply));
+      chat.autoTitle();
+      chat.updatedAt = DateTime.now();
+      _storage.saveChat(chat);
+      chats.refresh();
+      return;
+    }
+
+    // Answer recognized Igbo market-day questions directly from the offline date cycle.
+    // This avoids relying on small local models to calculate the four-day calendar.
+    final marketDayReply = _igboCalendar.answerQuestion(text);
+    if (marketDayReply != null) {
+      chat.messages.add(MessageModel(role: MessageRole.user, content: text.trim()));
+      chat.messages.add(MessageModel(role: MessageRole.assistant, content: marketDayReply));
       chat.autoTitle();
       chat.updatedAt = DateTime.now();
       _storage.saveChat(chat);
