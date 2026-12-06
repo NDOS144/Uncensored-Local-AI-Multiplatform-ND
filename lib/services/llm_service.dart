@@ -165,9 +165,19 @@ class LlmService extends GetxService {
             if (stopwatch.elapsedMilliseconds > 0) tokensPerSecond.value = tokenCount / (stopwatch.elapsedMilliseconds / 1000);
             yield chunk;
           }
+          await generation;
         } finally {
           await tokenSub.cancel();
           await chunks.close();
+        }
+        // Native llama.cpp reports actual KV-prefix reuse and prompt/decode timings.
+        // Keep these visible in ND's diagnostic log so cache hits can be verified
+        // on-device instead of assuming that stable prompts automatically cache.
+        final nativeStats = await _ndNative!.performanceStats();
+        if (nativeStats.isNotEmpty) {
+          try {
+            Get.find<LogService>().info(nativeStats, source: 'ND Native KV');
+          } catch (_) {}
         }
       } else {
       await for (final token in _engine!.generate(prompt)) {
@@ -228,17 +238,42 @@ class LlmService extends GetxService {
     await _fullTeardown();
     try { final service = Get.find<WakelockService>(); await service.disable(); } catch (_) {}
   }
+  // Android's CPU-only native decode gets slower as the attention context grows.
+  // Keep the full transcript in chat storage/UI, but feed only the latest six
+  // user/assistant exchanges to the phone model. This bounds decode cost while
+  // preserving the stable ND system prompt at the beginning for KV prefix reuse.
+  List<Map<String, String>> _boundedAndroidHistory(
+      List<Map<String, String>> messages) {
+    if (!Platform.isAndroid) return messages;
+    const maxChatMessages = 12; // six user/assistant exchanges
+    var conversationalCount = 0;
+    var firstKeptIndex = 0;
+    for (var i = messages.length - 1; i >= 0; i--) {
+      final role = messages[i]['role'];
+      if (role == 'user' || role == 'assistant') {
+        conversationalCount++;
+        if (conversationalCount == maxChatMessages) {
+          firstKeptIndex = i;
+          break;
+        }
+      }
+    }
+    if (conversationalCount <= maxChatMessages) return messages;
+    return messages.sublist(firstKeptIndex);
+  }
+
   String _buildPrompt(List<Map<String, String>> messages, String? systemPrompt) {
     // SmolLM2-Instruct uses the ChatML-style template. The older ND role
     // markers (<|user|>/<|assistant|>/<|end|>) are not its trained chat format
     // and can make it echo history or continue user turns.
+    final boundedMessages = _boundedAndroidHistory(messages);
     final buffer = StringBuffer();
     if (systemPrompt != null && systemPrompt.trim().isNotEmpty) {
       buffer.writeln('<|im_start|>system');
       buffer.writeln(systemPrompt.trim());
       buffer.writeln('<|im_end|>');
     }
-    for (final msg in messages) {
+    for (final msg in boundedMessages) {
       final role = msg['role'] ?? 'user';
       if (role != 'user' && role != 'assistant' && role != 'system') continue;
       buffer.writeln('<|im_start|>$role');
