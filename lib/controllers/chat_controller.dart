@@ -113,12 +113,12 @@ or times beyond this timestamp, explain uncertainty rather than guessing.
     final custom = customPrompt.trim();
     return custom.isEmpty
         ? _ndIdentityPrompt
-        : '$_ndIdentityPrompt\\n\\nAdditional user instructions:\\n$custom';
+        : '$_ndIdentityPrompt\n\nAdditional user instructions:\n$custom';
   }
 
   bool _needsLiveTimeContext(String message) {
     return RegExp(
-      r'\\b(today|tomorrow|yesterday|date|time|day of the week|what day|current time|current date)\\b',
+      r'\b(today|tomorrow|yesterday|date|time|day of the week|what day|current time|current date)\b',
       caseSensitive: false,
     ).hasMatch(message);
   }
