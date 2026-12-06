@@ -8,6 +8,7 @@ import '../services/chat_storage_service.dart';
 import '../services/phone_control_service.dart';
 import '../services/nd_voice_service.dart';
 import '../services/igbo_market_day_service.dart';
+import '../services/log_service.dart';
 
 class ChatController extends GetxController {
   final LlmService _llm = Get.find<LlmService>();
@@ -203,7 +204,10 @@ or times beyond this timestamp, explain uncertainty rather than guessing.
       }
     }
 
-    // Start generation
+    // Start generation and record a user-visible diagnostic entry.
+    final log = Get.find<LogService>();
+    final requestTimer = Stopwatch()..start();
+    log.info('Chat generation started; history_messages=${history.length}; model=${_llm.loadedModelFilename}', source: 'Generation');
     isGenerating.value = true;
     streamedResponse.value = '';
 
@@ -229,6 +233,7 @@ or times beyond this timestamp, explain uncertainty rather than guessing.
         chats.refresh();
       }
     } catch (e) {
+      log.error('Chat generation failed after ${requestTimer.elapsedMilliseconds} ms: $e', source: 'Generation');
       if (aiMsg.content.isEmpty) {
         aiMsg.content = '⚠ Error: ${e.toString()}';
       }
@@ -241,6 +246,10 @@ or times beyond this timestamp, explain uncertainty rather than guessing.
             r'|<\|pad\|>|</s>|<s>|\[INST\]|\[/INST\]|\[end\]'
           ), '')
           .trim();
+      requestTimer.stop();
+      if (aiMsg.content.isNotEmpty && !aiMsg.content.startsWith('⚠ Error:')) {
+        log.info('Chat generation finished; elapsed_ms=${requestTimer.elapsedMilliseconds}; response_chars=${aiMsg.content.length}', source: 'Generation');
+      }
       isGenerating.value = false;
       streamedResponse.value = '';
       chat.updatedAt = DateTime.now();
