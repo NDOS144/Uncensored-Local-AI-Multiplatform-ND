@@ -108,11 +108,19 @@ or times beyond this timestamp, explain uncertainty rather than guessing.
   }
 
   String _buildNdIdentityPrompt(String customPrompt) {
+    // Keep this prompt stable across turns so the native llama.cpp KV cache
+    // can reuse its prefix instead of reprocessing a changing clock every time.
     final custom = customPrompt.trim();
-    final timeContext = _buildLiveTimeContext();
     return custom.isEmpty
-        ? '$_ndIdentityPrompt\\n\\n$timeContext'
-        : '$_ndIdentityPrompt\\n\\n$timeContext\\n\\nAdditional user instructions:\\n$custom';
+        ? _ndIdentityPrompt
+        : '$_ndIdentityPrompt\\n\\nAdditional user instructions:\\n$custom';
+  }
+
+  bool _needsLiveTimeContext(String message) {
+    return RegExp(
+      r'\\b(today|tomorrow|yesterday|date|time|day of the week|what day|current time|current date)\\b',
+      caseSensitive: false,
+    ).hasMatch(message);
   }
 
   /// Send a user message and stream AI response.
@@ -166,6 +174,19 @@ or times beyond this timestamp, explain uncertainty rather than guessing.
         .where((m) => !m.isSystem)
         .map((m) => m.toLlamaMessage())
         .toList();
+
+    // Add volatile clock details only for time/date questions, and place them
+    // immediately before the newest user turn. The stable identity/custom
+    // system prompt remains the first prefix, maximizing native KV reuse.
+    if (_needsLiveTimeContext(text) && history.isNotEmpty) {
+      final lastUserIndex = history.lastIndexWhere((m) => m['role'] == 'user');
+      if (lastUserIndex >= 0) {
+        history.insert(lastUserIndex, {
+          'role': 'system',
+          'content': _buildLiveTimeContext(),
+        });
+      }
+    }
 
     // Start generation
     isGenerating.value = true;
