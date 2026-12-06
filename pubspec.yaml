@@ -26,6 +26,9 @@ dependencies:
   flutter_foreground_task: ^9.2.2
   speech_to_text: ^7.3.0
   flutter_tts: ^4.2.3
+  sherpa_onnx: ^2.0.3
+  record: ^6.1.2
+  archive: ^4.0.7
 
 dev_dependencies:
   flutter_test:
