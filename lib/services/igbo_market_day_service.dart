@@ -24,43 +24,72 @@ class IgboMarketDayService {
     return '${weekdays[date.weekday - 1]}, ${date.day} ${months[date.month - 1]} ${date.year}';
   }
 
-  /// Returns a deterministic local answer for common market-day questions.
+  /// Answers market-day questions deterministically from the offline cycle.
   /// Null means the message should continue through the regular AI model.
   String? answerQuestion(String question) {
-    final q = question.toLowerCase();
-    if (!RegExp(r'\b(market day|igbo calendar|igbo day|marketday)\b').hasMatch(q)) {
+    final q = question.toLowerCase().replaceAll(RegExp(r'[^a-z0-9/ -]'), ' ');
+    if (!RegExp(r'\b(market day|igbo calendar|igbo day|marketday|market days)\b').hasMatch(q)) {
       return null;
     }
 
     final now = DateTime.now();
-    DateTime? target;
+    DateTime target = DateTime(now.year, now.month, now.day);
     if (RegExp(r'\b(tomorrow|next day)\b').hasMatch(q)) {
-      target = now.add(const Duration(days: 1));
+      target = target.add(const Duration(days: 1));
     } else if (RegExp(r'\b(yesterday)\b').hasMatch(q)) {
-      target = now.subtract(const Duration(days: 1));
-    } else if (RegExp(r'\b(today|tonight|current|now)\b').hasMatch(q)) {
-      target = now;
+      target = target.subtract(const Duration(days: 1));
     }
 
-    // Accept numeric dates such as 25/12/2026 or 25-12-2026.
+    // Explicit numeric date: dd/mm/yyyy or dd-mm-yyyy.
     final numeric = RegExp(r'\b(\d{1,2})[/-](\d{1,2})[/-](\d{4})\b').firstMatch(q);
     if (numeric != null) {
       final day = int.parse(numeric.group(1)!);
       final month = int.parse(numeric.group(2)!);
       final year = int.parse(numeric.group(3)!);
-      try {
-        target = DateTime(year, month, day);
-        if (target.year != year || target.month != month || target.day != day) return 'That date is not valid.';
-      } catch (_) {
-        return 'That date is not valid.';
+      target = _validatedDate(year, month, day) ?? target;
+    } else {
+      const monthNames = <String, int>{
+        'january': 1, 'february': 2, 'march': 3, 'april': 4,
+        'may': 5, 'june': 6, 'july': 7, 'august': 8,
+        'september': 9, 'october': 10, 'november': 11, 'december': 12,
+      };
+      // Examples: "10th of December", "December 10th", "10 December 2026".
+      final monthFirst = RegExp(r'\b(january|february|march|april|may|june|july|august|september|october|november|december)\s+(\d{1,2})(?:st|nd|rd|th)?(?:\s+(\d{4}))?\b').firstMatch(q);
+      final dayFirst = RegExp(r'\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?(january|february|march|april|may|june|july|august|september|october|november|december)(?:\s+(\d{4}))?\b').firstMatch(q);
+      if (monthFirst != null) {
+        final month = monthNames[monthFirst.group(1)!]!;
+        final day = int.parse(monthFirst.group(2)!);
+        final year = int.tryParse(monthFirst.group(3)!) ?? now.year;
+        target = _validatedDate(year, month, day) ?? target;
+      } else if (dayFirst != null) {
+        final day = int.parse(dayFirst.group(1)!);
+        final month = monthNames[dayFirst.group(2)!]!;
+        final year = int.tryParse(dayFirst.group(3)!) ?? now.year;
+        target = _validatedDate(year, month, day) ?? target;
+      } else {
+        // Bare day number (e.g. "what about on 7") means that day in this month.
+        final dayOnly = RegExp(r'\b(?:on\s+)?(\d{1,2})(?:st|nd|rd|th)?\b').firstMatch(q);
+        if (dayOnly != null && RegExp(r'\b(on|the|date)\b').hasMatch(q)) {
+          final day = int.parse(dayOnly.group(1)!);
+          target = _validatedDate(now.year, now.month, day) ?? target;
+        }
       }
     }
 
-    if (target == null) {
-      target = now;
+    final dayName = marketDayFor(target);
+    if (target.year == now.year && target.month == now.month && target.day == now.day) {
+      return 'Today is $dayName.';
     }
-    final dateText = _formatDate(target);
-    return 'The Igbo market day for $dateText is ${marketDayFor(target)}. '
-        'The calendar works offline using the Eke, Orie, Afo, Nkwo four-day cycle.';
+    if (target == DateTime(now.year, now.month, now.day).add(const Duration(days: 1))) {
+      return 'Tomorrow is $dayName.';
+    }
+    const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    return '${months[target.month - 1]} ${target.day} is $dayName.';
   }
-}
+
+  DateTime? _validatedDate(int year, int month, int day) {
+    if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+    final date = DateTime(year, month, day);
+    return date.year == year && date.month == month && date.day == day ? date : null;
+  }
+}}
