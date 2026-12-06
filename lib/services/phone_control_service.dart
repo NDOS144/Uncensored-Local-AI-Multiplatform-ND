@@ -5,6 +5,42 @@ import 'package:flutter/services.dart';
 class PhoneControlService {
   static const MethodChannel _channel = MethodChannel('nd_phone_control');
 
+
+  /// Broad hint only; the local model makes the actual intent decision.
+  bool mightBeDeviceCommand(String text) => RegExp(
+    r'\b(flashlight|flash light|torch|wi.?fi|bluetooth|mobile data|cellular data|brightness|screen brighter|screen dimmer|volume up|volume down|mute|settings)\b',
+    caseSensitive: false,
+  ).hasMatch(text);
+
+  /// Execute a validated action selected by ND's model, not by phrase matching.
+  Future<String?> executeModelAction(Map<String, dynamic> intent) async {
+    if (!Platform.isAndroid || intent['type'] != 'phone_action') return null;
+    final action = intent['action'];
+    switch (action) {
+      case 'flashlight':
+      case 'wifi':
+      case 'bluetooth':
+      case 'mobileData':
+        final enabled = intent['enabled'];
+        if (enabled is! bool) return 'ND understood the request but the command was invalid.';
+        final label = action == 'flashlight' ? 'Flashlight' : action == 'wifi' ? 'Wi-Fi' : action == 'bluetooth' ? 'Bluetooth' : 'Mobile data';
+        return _run(action, {'enabled': enabled}, '$label \${enabled ? 'is on' : 'is off'}.');
+      case 'brightness':
+        final level = intent['level'];
+        if (level is! num || level < 0 || level > 255) return 'ND returned an invalid brightness level.';
+        return _run('brightness', {'level': level.round()}, 'Adjusting screen brightness.');
+      case 'volume':
+        final adjust = intent['adjust'];
+        if (adjust == 'up' || adjust == 'down') return _run('volume', {'level': -1, 'adjust': adjust}, adjust == 'up' ? 'Increasing media volume.' : 'Reducing media volume.');
+        if (adjust == 'mute') return _run('volume', {'level': 0}, 'Muting media volume.');
+        return 'ND returned an invalid volume command.';
+      case 'openSettings':
+        return _run('openSettings', {}, 'Opening Android settings.');
+      default:
+        return null;
+    }
+  }
+
   Future<String?> handleCommand(String text) async {
     if (!Platform.isAndroid) return null;
     final input = text.trim().toLowerCase();
