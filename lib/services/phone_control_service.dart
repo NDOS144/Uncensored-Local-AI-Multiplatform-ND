@@ -35,7 +35,7 @@ class PhoneControlService {
       r'^(?:nd[, ]*)?(?:please )?(?:(?:turn|switch) off (?:my |the )?(?:flash ?light|torch)|disable (?:my |the )?(?:flash ?light|torch)|(?:turn|switch) (?:my |the )?(?:flash ?light|torch) off)[.!]?$',
     ).hasMatch(input);
     if (torchOn || torchOff) {
-      return _run('flashlight', {'enabled': torchOn}, torchOn ? 'Turning the flashlight on.' : 'Turning the flashlight off.');
+      return _run('flashlight', {'enabled': torchOn}, torchOn ? 'Flashlight is on.' : 'Flashlight is off.');
     }
 
     final brightness = RegExp(r'^(?:nd[, ]*)?(?:set )?(?:screen )?brightness(?: to)? (\d{1,3})(?: percent|%)?[.!]?$').firstMatch(input);
