@@ -111,8 +111,15 @@ class NdWakeWordService {
       );
       // KWS keyword definitions are tokenized subword units, not plain prose.
       // Sherpa's English GigaSpeech tokens use the ▁ word-boundary marker.
-      const keywordBuffer = '▁hey ▁nd';
+      const keywordBuffer = '▁HEY ▁ND';
       final keywordBytes = utf8.encode(keywordBuffer);
+      final tokenFile = await File('${directory.path}/${_requiredFiles[3]}').readAsString();
+      final tokenSet = tokenFile.split('\\n').map((line) => line.trim().split(RegExp(r'\\s+')).first).toSet();
+      for (final piece in keywordBuffer.split(' ')) {
+        if (!tokenSet.contains(piece)) {
+          throw StateError('Wake phrase token "$piece" is not in the downloaded model vocabulary. Sherpa was stopped before native model creation.');
+        }
+      }
       _spotter = sherpa.KeywordSpotter(
         sherpa.KeywordSpotterConfig(
           model: model,
