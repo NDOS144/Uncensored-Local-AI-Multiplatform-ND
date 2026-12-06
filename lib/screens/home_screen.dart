@@ -30,6 +30,7 @@ class _HomeScreenState extends State<HomeScreen> {
   final _scrollController = ScrollController();
   final _voice = NdVoiceService();
   bool _isListeningForVoice = false;
+  String _voiceCommittedText = '';
   bool _sidebarOpen = true;
   bool _autoScrollToBottom = true;
   String? _lastRenderedChatId;
@@ -107,31 +108,66 @@ class _HomeScreenState extends State<HomeScreen> {
       Get.snackbar('Hands-free voice enabled', 'Speak to ND. It will listen again after each spoken reply.', snackPosition: SnackPosition.BOTTOM);
       if (!_isListeningForVoice) await _toggleVoiceInput();
     } else {
+      if (mounted) setState(() => _isListeningForVoice = false);
       await _voice.stopListening();
       await _voice.stopSpeaking();
-      if (mounted) setState(() => _isListeningForVoice = false);
       Get.snackbar('Hands-free voice disabled', 'You can still use the microphone button for one-time voice input.', snackPosition: SnackPosition.BOTTOM);
     }
   }
 
   Future<void> _toggleVoiceInput() async {
     if (_isListeningForVoice) {
+      // Stop dictation but leave the accumulated transcript in the composer.
+      setState(() => _isListeningForVoice = false);
       await _voice.stopListening();
-      if (mounted) setState(() => _isListeningForVoice = false);
       return;
     }
+    _voiceCommittedText = _msgController.text.trim();
+    setState(() => _isListeningForVoice = true);
+    await _startVoiceRecognitionSession();
+  }
+
+  String _joinVoiceTranscript(String base, String addition) {
+    final left = base.trim();
+    final right = addition.trim();
+    if (right.isEmpty) return left;
+    if (left.isEmpty) return right;
+    return '$left $right';
+  }
+
+  Future<void> _startVoiceRecognitionSession() async {
+    if (!mounted || !_isListeningForVoice) return;
     final started = await _voice.startListening(onResult: (recognized, isFinal) {
-      if (!mounted || recognized.isEmpty) return;
-      setState(() => _msgController.text = recognized);
+      if (!mounted || !_isListeningForVoice || recognized.trim().isEmpty) return;
+      final words = recognized.trim();
       if (isFinal) {
-        _voice.stopListening();
-        setState(() => _isListeningForVoice = false);
-        _send();
+        // Android may finalize a segment after a brief silence. Commit it and
+        // start a fresh recognizer session; never replace the whole message
+        // with the next segment and never auto-send on a segment boundary.
+        _voiceCommittedText = _joinVoiceTranscript(_voiceCommittedText, words);
+        setState(() => _msgController.text = _voiceCommittedText);
+        unawaited(_continueVoiceAfterFinal());
+      } else {
+        // Partial results are hypotheses for the current segment only.
+        setState(() => _msgController.text =
+            _joinVoiceTranscript(_voiceCommittedText, words));
       }
     });
-    if (mounted) {
-      setState(() => _isListeningForVoice = started);
-      if (!started) Get.snackbar('Voice input unavailable', 'Allow microphone access and check that speech recognition is available on this device.', snackPosition: SnackPosition.BOTTOM);
+    if (!started && mounted && _isListeningForVoice) {
+      setState(() => _isListeningForVoice = false);
+      Get.snackbar(
+        'Voice input unavailable',
+        'Allow microphone access and check that speech recognition is available on this device.',
+        snackPosition: SnackPosition.BOTTOM,
+      );
+    }
+  }
+
+  Future<void> _continueVoiceAfterFinal() async {
+    await _voice.stopListening();
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    if (mounted && _isListeningForVoice) {
+      await _startVoiceRecognitionSession();
     }
   }
 
