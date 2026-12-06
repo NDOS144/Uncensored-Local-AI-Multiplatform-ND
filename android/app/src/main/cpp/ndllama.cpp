@@ -101,16 +101,16 @@ Java_com_portableai_portable_1ai_1flutter_NativeNdEngine_nativeLoadModel(
     if (g_model == nullptr) return -3;
 
     llama_context_params contextParams = llama_context_default_params();
-    // Use a lower-memory profile for larger GGUF files, such as Qwen 1.5B Q4.
-    contextParams.n_ctx = largeModel ? 2048 : 5120;
-    contextParams.n_batch = largeModel ? 128 : 768;
-    // The smaller model benefits from a little more CPU parallelism; keep the
-    // larger-model profile conservative to protect memory and thermals on phones.
-    // Controlled benchmark profile: test four CPU threads for the 0.5B model.
-    // Keep batch threads at three to avoid oversubscribing prompt processing.
+    // Phone-safe context and batch profiles. The 0.5B model's previous 5120-token
+    // context and 768-token prompt batch reserved more working memory than this
+    // 3-GB-class target needs. Current measured prompts are under 800 tokens, so
+    // 2048 context keeps useful headroom while reducing KV and batch pressure.
+    // Keep CPU thread counts unchanged for this controlled memory/batch test.
+    contextParams.n_ctx = 2048;
+    contextParams.n_batch = largeModel ? 128 : 256;
     contextParams.n_threads = largeModel ? 2 : 4;
     contextParams.n_threads_batch = largeModel ? 2 : 3;
-    g_prompt_batch_size = largeModel ? 128 : 768;
+    g_prompt_batch_size = largeModel ? 128 : 256;
     ND_LOGI("Model profile: size_mb=%lld large_model=%s context=%u batch=%u threads=%u",
             (long long)(modelInfo.st_size / (1024 * 1024)), largeModel ? "yes" : "no",
             contextParams.n_ctx, contextParams.n_batch, contextParams.n_threads);
