@@ -84,11 +84,32 @@ Be helpful, calm, direct, conversational, and honest. Never claim abilities,
 memories, access, or actions you do not actually have. Admit uncertainty when needed.
 ''';
 
+  /// Reads the phone's live clock each time a message is sent.
+  /// Uses the device timezone and works offline; the model must not guess time.
+  String _buildLiveTimeContext() {
+    final now = DateTime.now();
+    final localTime = now.toIso8601String();
+    final offset = now.timeZoneOffset;
+    final sign = offset.isNegative ? '-' : '+';
+    final hours = offset.inHours.abs().toString().padLeft(2, '0');
+    final minutes = (offset.inMinutes.abs() % 60).toString().padLeft(2, '0');
+    final timezone = 'UTC$sign$hours:$minutes';
+    return '''
+LIVE DEVICE DATE AND TIME (refreshed for this message):
+Local date/time: $localTime
+Device timezone: $timezone
+Use this as the current date and time when asked. It comes from the phone clock
+and is available offline. Do not claim to have a live internet clock. For dates
+or times beyond this timestamp, explain uncertainty rather than guessing.
+''';
+  }
+
   String _buildNdIdentityPrompt(String customPrompt) {
     final custom = customPrompt.trim();
+    final timeContext = _buildLiveTimeContext();
     return custom.isEmpty
-        ? _ndIdentityPrompt
-        : '$_ndIdentityPrompt\\n\\nAdditional user instructions:\\n$custom';
+        ? '$_ndIdentityPrompt\\n\\n$timeContext'
+        : '$_ndIdentityPrompt\\n\\n$timeContext\\n\\nAdditional user instructions:\\n$custom';
   }
 
   /// Send a user message and stream AI response.
