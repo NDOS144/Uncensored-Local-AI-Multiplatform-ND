@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -110,11 +111,13 @@ class NdWakeWordService {
       );
       // KWS keyword definitions are tokenized subword units, not plain prose.
       // Sherpa's English GigaSpeech tokens use the ▁ word-boundary marker.
+      const keywordBuffer = '▁hey ▁nd';
+      final keywordBytes = utf8.encode(keywordBuffer);
       _spotter = sherpa.KeywordSpotter(
         sherpa.KeywordSpotterConfig(
           model: model,
-          keywordsBuf: '▁hey ▁nd',
-          keywordsBufSize: '▁hey ▁nd'.length,
+          keywordsBuf: keywordBuffer,
+          keywordsBufSize: keywordBytes.length,
           maxActivePaths: 4,
           numTrailingBlanks: 1,
           keywordsScore: 3.0,
