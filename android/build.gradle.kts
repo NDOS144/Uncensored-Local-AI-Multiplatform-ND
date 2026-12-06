@@ -1,6 +1,7 @@
 allprojects {
     repositories {
         google()
+        maven { url = uri("https://maven.aliyun.com/repository/central") }
         mavenCentral()
     }
 }
@@ -20,7 +21,7 @@ subprojects {
     project.evaluationDependsOn(":app")
 
     // Configure Android library projects when their plugin is applied,
-    // rather than registering afterEvaluate after evaluation has begun.
+    // rather than registering after evaluation has begun.
     plugins.withId("com.android.library") {
         extensions.findByName("android")?.let { androidExtension ->
             androidExtension.javaClass.methods
