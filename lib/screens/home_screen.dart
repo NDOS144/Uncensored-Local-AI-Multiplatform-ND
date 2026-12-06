@@ -172,15 +172,10 @@ class _HomeScreenState extends State<HomeScreen> {
         // Commit final speech segments so brief pauses don't erase earlier words.
         _voiceCommittedText = _joinVoiceTranscript(_voiceCommittedText, words);
         setState(() => _msgController.text = _voiceCommittedText);
-        if (_wakeConversationActive && !_wakeRequestSent) {
-          _wakeRequestSent = true;
-          _wakeCaptureTimer?.cancel();
-          setState(() => _isListeningForVoice = false);
-          unawaited(_voice.stopListening());
-          _send();
-        } else {
-          unawaited(_continueVoiceAfterFinal());
-        }
+        // In wake-triggered mode, a recognizer final can occur at a short
+        // pause inside the user's sentence. Keep collecting segments for the
+        // full 25-second wake window; its timer submits the combined transcript.
+        unawaited(_continueVoiceAfterFinal());
       } else {
         // Partial results are hypotheses for the current segment only.
         setState(() => _msgController.text =
