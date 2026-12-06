@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
@@ -31,6 +33,10 @@ class _HomeScreenState extends State<HomeScreen> {
   final _voice = NdVoiceService();
   bool _isListeningForVoice = false;
   String _voiceCommittedText = '';
+  bool _wakeConversationActive = false;
+  bool _wakeRequestSent = false;
+  Timer? _wakeCaptureTimer;
+  static const Duration _wakeCaptureWindow = Duration(seconds: 25);
   bool _sidebarOpen = true;
   bool _autoScrollToBottom = true;
   String? _lastRenderedChatId;
@@ -48,7 +54,9 @@ class _HomeScreenState extends State<HomeScreen> {
     _scrollController.addListener(_handleChatScroll);
     NdWakeWordService.instance.onWakeDetected = _activateWakeWord;
     _chatCtrl.onVoiceReplyComplete = () {
-      if (mounted && _chatCtrl.handsFreeVoiceMode && !_isListeningForVoice) {
+      if (mounted && _wakeConversationActive) {
+        unawaited(_returnToWakeListening());
+      } else if (mounted && _chatCtrl.handsFreeVoiceMode && !_isListeningForVoice) {
         _toggleVoiceInput();
       }
     };
@@ -59,6 +67,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _chatCtrl.onVoiceReplyComplete = null;
     NdWakeWordService.instance.onWakeDetected = null;
     _chatCtrl.handsFreeVoiceMode = false;
+    _wakeCaptureTimer?.cancel();
     _voice.dispose();
     _scrollController.removeListener(_handleChatScroll);
     _scrollController.dispose();
@@ -95,9 +104,21 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _activateWakeWord() async {
     if (!mounted) return;
     if (_mobileTabIndex != 0) setState(() => _mobileTabIndex = 0);
-    Get.snackbar('ND Wake Word', 'I heard “Hey ND”. Speak your request now.', snackPosition: SnackPosition.BOTTOM);
+    _wakeConversationActive = true;
+    _wakeRequestSent = false;
+    _voiceCommittedText = '';
+    _msgController.clear();
+    Get.snackbar('ND Wake Word', 'Wake phrase detected. Speak now; I will listen for up to 25 seconds.', snackPosition: SnackPosition.BOTTOM);
     await _voice.speak('I am here. What can I do for you?');
-    if (mounted && !_isListeningForVoice) await _toggleVoiceInput();
+    if (mounted && !_isListeningForVoice) {
+      await _toggleVoiceInput();
+      _wakeCaptureTimer?.cancel();
+      _wakeCaptureTimer = Timer(_wakeCaptureWindow, () {
+        if (_wakeConversationActive && !_wakeRequestSent) {
+          unawaited(_returnToWakeListening());
+        }
+      });
+    }
   }
 
   Future<void> _toggleHandsFreeMode() async {
@@ -141,12 +162,18 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!mounted || !_isListeningForVoice || recognized.trim().isEmpty) return;
       final words = recognized.trim();
       if (isFinal) {
-        // Android may finalize a segment after a brief silence. Commit it and
-        // start a fresh recognizer session; never replace the whole message
-        // with the next segment and never auto-send on a segment boundary.
+        // Commit final speech segments so brief pauses don't erase earlier words.
         _voiceCommittedText = _joinVoiceTranscript(_voiceCommittedText, words);
         setState(() => _msgController.text = _voiceCommittedText);
-        unawaited(_continueVoiceAfterFinal());
+        if (_wakeConversationActive && !_wakeRequestSent) {
+          _wakeRequestSent = true;
+          _wakeCaptureTimer?.cancel();
+          setState(() => _isListeningForVoice = false);
+          unawaited(_voice.stopListening());
+          _send();
+        } else {
+          unawaited(_continueVoiceAfterFinal());
+        }
       } else {
         // Partial results are hypotheses for the current segment only.
         setState(() => _msgController.text =
@@ -161,6 +188,18 @@ class _HomeScreenState extends State<HomeScreen> {
         snackPosition: SnackPosition.BOTTOM,
       );
     }
+  }
+
+  Future<void> _returnToWakeListening() async {
+    _wakeCaptureTimer?.cancel();
+    if (!mounted) return;
+    _wakeConversationActive = false;
+    _wakeRequestSent = false;
+    if (_isListeningForVoice) {
+      setState(() => _isListeningForVoice = false);
+      await _voice.stopListening();
+    }
+    await NdWakeWordService.instance.start();
   }
 
   Future<void> _continueVoiceAfterFinal() async {
