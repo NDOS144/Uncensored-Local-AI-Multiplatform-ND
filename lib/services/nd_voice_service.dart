@@ -111,12 +111,16 @@ class NdVoiceService {
         _queuePhrase(phrase);
         continue;
       }
-      if (_streamSpeechBuffer.length >= 90) {
-        final split = _streamSpeechBuffer.lastIndexOf(' ', 85);
-        if (split > 30) {
+      // Don't wait for a complete sentence: speak a short, readable clause
+      // as soon as enough streamed words arrive, while keeping sentence breaks
+      // preferred for natural prosody.
+      if (_streamSpeechBuffer.length >= 48) {
+        var split = _streamSpeechBuffer.lastIndexOf(RegExp(r'[,;:]'), 47);
+        if (split < 28) split = _streamSpeechBuffer.lastIndexOf(' ', 47);
+        if (split >= 28) {
           final phrase = _streamSpeechBuffer.substring(0, split).trim();
           _streamSpeechBuffer = _streamSpeechBuffer.substring(split + 1);
-          _queuePhrase(phrase);
+          if (phrase.isNotEmpty) _queuePhrase(phrase);
           continue;
         }
       }
