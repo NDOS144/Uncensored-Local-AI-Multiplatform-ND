@@ -114,7 +114,14 @@ class _HomeScreenState extends State<HomeScreen> {
       await _toggleVoiceInput();
       _wakeCaptureTimer?.cancel();
       _wakeCaptureTimer = Timer(_wakeCaptureWindow, () {
-        if (_wakeConversationActive && !_wakeRequestSent) {
+        if (!_wakeConversationActive || _wakeRequestSent) return;
+        final captured = _msgController.text.trim();
+        if (captured.isNotEmpty) {
+          _wakeRequestSent = true;
+          setState(() => _isListeningForVoice = false);
+          unawaited(_voice.stopListening());
+          _send();
+        } else {
           unawaited(_returnToWakeListening());
         }
       });
