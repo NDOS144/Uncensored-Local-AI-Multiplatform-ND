@@ -185,6 +185,8 @@ $userText
           receivedAny = true;
           if (!chunks.isClosed) chunks.add(chunk);
         });
+        final nativeTimer = Stopwatch()..start();
+        Get.find<LogService>().info('Native generate() invoked; prompt_chars=${prompt.length}', source: 'ND Native');
         final generation = _ndNative!.generate(prompt, 160);
         generation.then((response) {
           if (!receivedAny && response.isNotEmpty && !chunks.isClosed) chunks.add(response);
@@ -200,6 +202,8 @@ $userText
             yield chunk;
           }
           await generation;
+          nativeTimer.stop();
+          Get.find<LogService>().info('Native generate() returned; elapsed_ms=${nativeTimer.elapsedMilliseconds}', source: 'ND Native');
         } finally {
           await tokenSub.cancel();
           await chunks.close();
@@ -212,6 +216,8 @@ $userText
           try {
             Get.find<LogService>().info(nativeStats, source: 'ND Native KV');
           } catch (_) {}
+        } else {
+          Get.find<LogService>().warn('Native performanceStats() returned an empty result after generation.', source: 'ND Native KV');
         }
       } else {
       await for (final token in _engine!.generate(prompt)) {
