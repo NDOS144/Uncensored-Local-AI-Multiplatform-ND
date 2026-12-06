@@ -1,5 +1,3 @@
-import 'package:intl/intl.dart';
-
 /// Offline Igbo four-day market calendar.
 /// Reference used by ND: 1 December 2026 is Nkwo.
 class IgboMarketDayService {
@@ -16,8 +14,14 @@ class IgboMarketDayService {
 
   String todayContext() {
     final now = DateTime.now();
-    return 'Igbo market day today (${DateFormat('EEEE, d MMMM yyyy').format(now)}): ${marketDayFor(now)}. '
+    return 'Igbo market day today (${_formatDate(now)}): ${marketDayFor(now)}. '
         'Offline cycle order is Eke, Orie, Afo, Nkwo; reference date 1 December 2026 is Nkwo.';
+  }
+
+  String _formatDate(DateTime date) {
+    const weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+    const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    return '${weekdays[date.weekday - 1]}, ${date.day} ${months[date.month - 1]} ${date.year}';
   }
 
   /// Returns a deterministic local answer for common market-day questions.
@@ -55,7 +59,7 @@ class IgboMarketDayService {
     if (target == null) {
       target = now;
     }
-    final dateText = DateFormat('EEEE, d MMMM yyyy').format(target);
+    final dateText = _formatDate(target);
     return 'The Igbo market day for $dateText is ${marketDayFor(target)}. '
         'The calendar works offline using the Eke, Orie, Afo, Nkwo four-day cycle.';
   }
