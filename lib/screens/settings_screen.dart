@@ -11,6 +11,7 @@ import '../services/local_api_server_service.dart';
 import '../services/model_manager.dart';
 import '../services/background_optimizer_service.dart';
 import '../services/chat_storage_service.dart';
+import '../services/nd_wake_word_service.dart';
 
 class SettingsScreen extends StatelessWidget {
   /// When true, no Scaffold — just the body content for embedding in tabs.
@@ -231,6 +232,44 @@ class _SettingsBody extends StatelessWidget {
               ],
 
               const SizedBox(height: 28),
+
+              // ── Offline Wake Word ─────────────────────────────
+              if (Platform.isAndroid) ...[
+                _sectionHeader(context, 'Wake Word (Sherpa ONNX)'),
+                const SizedBox(height: 12),
+                _card(
+                  context,
+                  child: ValueListenableBuilder<bool>(
+                    valueListenable: NdWakeWordService.instance.isListening,
+                    builder: (context, listening, _) => SwitchListTile(
+                      title: Text('Listen for “Hey ND”', style: TextStyle(color: context.text, fontSize: 14)),
+                      subtitle: ValueListenableBuilder<String>(
+                        valueListenable: NdWakeWordService.instance.status,
+                        builder: (context, status, _) => Text(
+                          status,
+                          style: TextStyle(color: context.textD, fontSize: 12),
+                        ),
+                      ),
+                      secondary: Icon(Icons.hearing_rounded, color: listening ? AppColors.accent : context.textM),
+                      value: listening,
+                      onChanged: NdWakeWordService.instance.isBusy.value ? null : (enabled) async {
+                        final wake = NdWakeWordService.instance;
+                        if (enabled) {
+                          await wake.start();
+                          if (!wake.isListening.value) {
+                            Get.snackbar('Wake Word Setup', wake.status.value, snackPosition: SnackPosition.BOTTOM);
+                          }
+                        } else {
+                          await wake.stop();
+                        }
+                      },
+                      activeThumbColor: AppColors.accent,
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 28),
+              ],
 
               // ── System Prompt ─────────────────────────────
               _sectionHeader(context, 'Global System Prompt'),
