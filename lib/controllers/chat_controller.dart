@@ -146,6 +146,10 @@ or times beyond this timestamp, explain uncertainty rather than guessing.
       chat.updatedAt = DateTime.now();
       _storage.saveChat(chat);
       chats.refresh();
+      // Device-control replies bypass model generation, so speak the confirmation
+      // directly and let wake-word / hands-free mode resume after it finishes.
+      await _voice.speak(phoneReply);
+      onVoiceReplyComplete?.call();
       return;
     }
 
