@@ -136,21 +136,25 @@ or times beyond this timestamp, explain uncertainty rather than guessing.
     final chat = activeChat;
     if (chat == null) return;
 
-    // Execute explicitly recognized Android phone commands locally before asking the LLM.
-    // Unrecognized messages continue through the normal chat/model path.
-    final phoneReply = await _phoneControl.handleCommand(text);
-    if (phoneReply != null) {
-      chat.messages.add(MessageModel(role: MessageRole.user, content: text.trim()));
-      chat.messages.add(MessageModel(role: MessageRole.assistant, content: phoneReply));
-      chat.autoTitle();
-      chat.updatedAt = DateTime.now();
-      _storage.saveChat(chat);
-      chats.refresh();
-      // Device-control replies bypass model generation, so speak the confirmation
-      // directly and let wake-word / hands-free mode resume after it finishes.
-      await _voice.speak(phoneReply);
-      onVoiceReplyComplete?.call();
-      return;
+    // Let ND's loaded model interpret likely device-control requests first.
+    // Keyword matching is only a lightweight filter; it does not decide the action.
+    if (_phoneControl.mightBeDeviceCommand(text)) {
+      final intent = await _llm.interpretPhoneCommand(text);
+      if (intent != null) {
+        final phoneReply = await _phoneControl.executeModelAction(intent);
+        if (phoneReply != null) {
+          chat.messages.add(MessageModel(role: MessageRole.user, content: text.trim()));
+          chat.messages.add(MessageModel(role: MessageRole.assistant, content: phoneReply));
+          chat.autoTitle();
+          chat.updatedAt = DateTime.now();
+          _storage.saveChat(chat);
+          chats.refresh();
+          // Speak only the real bridge result, never the model's internal JSON.
+          await _voice.speak(phoneReply);
+          onVoiceReplyComplete?.call();
+          return;
+        }
+      }
     }
 
     // Answer recognized Igbo market-day questions directly from the offline date cycle.
