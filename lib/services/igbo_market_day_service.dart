@@ -53,10 +53,17 @@ class IgboMarketDayService {
         'may': 5, 'june': 6, 'july': 7, 'august': 8,
         'september': 9, 'october': 10, 'november': 11, 'december': 12,
       };
-      // Examples: "10th of December", "December 10th", "10 December 2026".
+      // Accept natural date wording such as "20th of this December",
+      // "20th of this month", "20 December", and "December 20th".
       final monthFirst = RegExp(r'\b(january|february|march|april|may|june|july|august|september|october|november|december)\s+(\d{1,2})(?:st|nd|rd|th)?(?:\s+(\d{4}))?\b').firstMatch(q);
-      final dayFirst = RegExp(r'\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?(january|february|march|april|may|june|july|august|september|october|november|december)(?:\s+(\d{4}))?\b').firstMatch(q);
-      if (monthFirst != null) {
+      final dayFirst = RegExp(r'\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?(?:this\s+)?(january|february|march|april|may|june|july|august|september|october|november|december)(?:\s+(\d{4}))?\b').firstMatch(q);
+      final thisMonthDay = RegExp(r'\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?this\s+month\b').firstMatch(q);
+      final ordinalThisMonth = RegExp(r'\b(?:on\s+)?the\s+(\d{1,2})(?:st|nd|rd|th)?\s+(?:day\s+)?of\s+this\s+month\b').firstMatch(q);
+      if (thisMonthDay != null || ordinalThisMonth != null) {
+        final match = thisMonthDay ?? ordinalThisMonth!;
+        final day = int.parse(match.group(1)!);
+        target = _validatedDate(now.year, now.month, day) ?? target;
+      } else if (monthFirst != null) {
         final month = monthNames[monthFirst.group(1)!]!;
         final day = int.parse(monthFirst.group(2)!);
         final year = int.tryParse(monthFirst.group(3)!) ?? now.year;
