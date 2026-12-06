@@ -7,6 +7,7 @@ import '../controllers/model_controller.dart';
 import '../controllers/theme_controller.dart';
 import '../services/llm_service.dart';
 import '../services/nd_voice_service.dart';
+import '../services/nd_wake_word_service.dart';
 import '../widgets/chat_sidebar.dart';
 import '../widgets/chat_bubble.dart';
 import '../widgets/typing_indicator.dart';
@@ -44,6 +45,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _scrollController.addListener(_handleChatScroll);
+    NdWakeWordService.instance.onWakeDetected = _activateWakeWord;
     _chatCtrl.onVoiceReplyComplete = () {
       if (mounted && _chatCtrl.handsFreeVoiceMode && !_isListeningForVoice) {
         _toggleVoiceInput();
@@ -54,6 +56,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     _chatCtrl.onVoiceReplyComplete = null;
+    NdWakeWordService.instance.onWakeDetected = null;
     _chatCtrl.handsFreeVoiceMode = false;
     _voice.dispose();
     _scrollController.removeListener(_handleChatScroll);
@@ -86,6 +89,14 @@ class _HomeScreenState extends State<HomeScreen> {
         );
       }
     });
+  }
+
+  Future<void> _activateWakeWord() async {
+    if (!mounted) return;
+    if (_mobileTabIndex != 0) setState(() => _mobileTabIndex = 0);
+    Get.snackbar('ND Wake Word', 'I heard “Hey ND”. Speak your request now.', snackPosition: SnackPosition.BOTTOM);
+    await _voice.speak('I am here. What can I do for you?');
+    if (mounted && !_isListeningForVoice) await _toggleVoiceInput();
   }
 
   Future<void> _toggleHandsFreeMode() async {
