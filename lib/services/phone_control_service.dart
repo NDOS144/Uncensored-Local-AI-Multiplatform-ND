@@ -24,7 +24,7 @@ class PhoneControlService {
         final enabled = intent['enabled'];
         if (enabled is! bool) return 'ND understood the request but the command was invalid.';
         final label = action == 'flashlight' ? 'Flashlight' : action == 'wifi' ? 'Wi-Fi' : action == 'bluetooth' ? 'Bluetooth' : 'Mobile data';
-        return _run(action, {'enabled': enabled}, '$label \${enabled ? 'is on' : 'is off'}.');
+        return _run(action, {'enabled': enabled}, '$label ' + (enabled ? 'is on' : 'is off') + '.');
       case 'brightness':
         final level = intent['level'];
         if (level is! num || level < 0 || level > 255) return 'ND returned an invalid brightness level.';
