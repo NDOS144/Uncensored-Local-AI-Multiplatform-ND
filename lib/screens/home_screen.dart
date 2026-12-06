@@ -122,7 +122,7 @@ class _HomeScreenState extends State<HomeScreen> {
           _voice.stopListening();
           _send();
         } else {
-          _returnToWakeListening());
+          _returnToWakeListening();
         }
       });
     }
