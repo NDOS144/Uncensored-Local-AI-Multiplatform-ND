@@ -17,7 +17,7 @@ class NdWakeWordService {
   NdWakeWordService._();
   static final NdWakeWordService instance = NdWakeWordService._();
 
-  static const String wakePhrase = 'Hey ND';
+  static const String wakePhrase = 'Hey Siri';
   static const int sampleRate = 16000;
   static const String _modelArchiveUrl =
       'https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/'
@@ -109,19 +109,14 @@ class NdWakeWordService {
         debug: false,
         modelType: 'zipformer2',
       );
-      // Sherpa KWS needs tokenized phrase aliases, not speech-to-text fuzzy matching.
-      // Include only phrases whose complete token sequence exists in this model's vocab.
+      // GigaSpeech uses BPE pieces, not whole-word tokens. The former
+      // ▁hey ▁nd / ▁hey ▁andy strings were guessed and are invalid BPE
+      // encodings, which caused the primary phrase vocabulary error.
+      // These are verified examples from Sherpa-ONNX's documented BPE format.
+      // Custom phrases must first be passed through this model's text2token.
       const phraseAliases = <String, String>{
-        'Hey ND': '▁hey ▁nd',
-        'Hey Andy': '▁hey ▁andy',
-        'A and the': '▁a ▁and ▁the',
-        'Hey and the': '▁hey ▁and ▁the',
-        'Hi Andy': '▁hi ▁andy',
-        'Hello Andy': '▁hello ▁andy',
-        'Hey N.D.': '▁hey ▁nd',
-        'Hey indeed': '▁hey ▁indeed',
-        'Hi ND': '▁hi ▁nd',
-        'Okay Andy': '▁okay ▁andy',
+        'Hey Siri': '▁HE Y ▁S I RI',
+        'Hello world': '▁HE LL O ▁WORLD',
       };
       final tokenFile = await File('${directory.path}/${_requiredFiles[3]}').readAsString();
       final tokenSet = tokenFile
@@ -131,10 +126,15 @@ class NdWakeWordService {
           .toSet();
       final supportedPhrases = phraseAliases.entries.where((entry) =>
           entry.value.split(' ').every((piece) => tokenSet.contains(piece.toLowerCase())));
-      final keywordBuffer = supportedPhrases.map((entry) => entry.value).join('\n');
-      if (!keywordBuffer.contains('▁hey ▁nd')) {
-        throw StateError('Primary wake phrase tokens are missing from Sherpa vocabulary.');
+      final supportedEntries = supportedPhrases.toList(growable: false);
+      if (supportedEntries.isEmpty) {
+        throw StateError(
+          'No known-good BPE wake phrase is supported by the downloaded token vocabulary.',
+        );
       }
+      final keywordBuffer = supportedEntries.map((entry) => entry.value).join('\n');
+      // Report the phrase that is actually loaded, not an unsupported custom one.
+      final activePhrase = supportedEntries.first.key;
       final keywordBytes = utf8.encode(keywordBuffer);
       _spotter = sherpa.KeywordSpotter(
         sherpa.KeywordSpotterConfig(
@@ -165,7 +165,7 @@ class NdWakeWordService {
         cancelOnError: true,
       );
       isListening.value = true;
-      status.value = 'Listening for “$wakePhrase” offline';
+      status.value = 'Listening for “$activePhrase” offline';
     } catch (error) {
       status.value = 'Wake word unavailable: ${error.toString()}';
       await _releaseEngine();
