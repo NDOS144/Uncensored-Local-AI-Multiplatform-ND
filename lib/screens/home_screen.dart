@@ -55,7 +55,7 @@ class _HomeScreenState extends State<HomeScreen> {
     NdWakeWordService.instance.onWakeDetected = _activateWakeWord;
     _chatCtrl.onVoiceReplyComplete = () {
       if (mounted && _wakeConversationActive) {
-        _returnToWakeListening());
+        _returnToWakeListening();
       } else if (mounted && _chatCtrl.handsFreeVoiceMode && !_isListeningForVoice) {
         _toggleVoiceInput();
       }
@@ -119,7 +119,7 @@ class _HomeScreenState extends State<HomeScreen> {
         if (captured.isNotEmpty) {
           _wakeRequestSent = true;
           setState(() => _isListeningForVoice = false);
-          _voice.stopListening());
+          _voice.stopListening();
           _send();
         } else {
           _returnToWakeListening());
@@ -175,7 +175,7 @@ class _HomeScreenState extends State<HomeScreen> {
         // In wake-triggered mode, a recognizer final can occur at a short
         // pause inside the user's sentence. Keep collecting segments for the
         // full 25-second wake window; its timer submits the combined transcript.
-        _continueVoiceAfterFinal());
+        _continueVoiceAfterFinal();
       } else {
         // Partial results are hypotheses for the current segment only.
         setState(() => _msgController.text =
