@@ -117,9 +117,9 @@ class MainActivity : FlutterActivity() {
         nativeStreamChannel!!.setMethodCallHandler { call, result ->
                 when (call.method) {
                     "initialize", "loadModel", "generate", "primePrompt", "unload",
-                    "architecture", "performanceStats" -> nativeWorker.execute {
+                    "architecture", "performanceStats", "backgroundGenerate" -> nativeWorker.execute {
                         try {
-                            val value: Any? = when (call.method) {
+                            val value: Any? = if (call.method == "backgroundGenerate") {\n                            val prompt = call.argument<String>("prompt")?.trim().orEmpty()\n                            if (prompt.isBlank()) throw IllegalArgumentException("Background prompt is empty")\n                            val serviceIntent = android.content.Intent(this, NdResidentAiService::class.java).apply {\n                                action = NdResidentAiService.ACTION_BACKGROUND_GENERATE\n                                putExtra(NdResidentAiService.EXTRA_PROMPT, prompt)\n                            }\n                            if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(serviceIntent) else startService(serviceIntent)\n                            "Background request accepted by ND resident service"\n                        } else NdNativeRuntime.runSerialized { when (call.method) {
                                 "initialize" -> ndEngine.initialize()
                                 "loadModel" -> {
                                     val modelPath = call.argument<String>("path") ?: ""
