@@ -158,7 +158,7 @@ class MainActivity : FlutterActivity() {
                                 "architecture" -> ndEngine.architecture()
                                 "performanceStats" -> ndEngine.performanceStats()
                                 else -> null
-                            }
+                            } }
                             mainHandler.post { result.success(value) }
                         } catch (error: Throwable) {
                             mainHandler.post { result.error("ND_NATIVE_ENGINE", error.message, null) }
