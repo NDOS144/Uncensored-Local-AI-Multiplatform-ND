@@ -15,7 +15,7 @@ import java.util.concurrent.Executors
 /** Keeps the native GGUF model resident in the app process after its UI closes. */
 class NdResidentAiService : Service() {
     private val worker = Executors.newSingleThreadExecutor()
-    private val engine by lazy { NativeNdEngine() }
+    private val engine by lazy { NdNativeRuntime.engine }
 
     override fun onCreate() {
         super.onCreate()
@@ -29,12 +29,21 @@ class NdResidentAiService : Service() {
         if (!modelPath.isNullOrBlank()) {
             worker.execute {
                 try {
-                    engine.initialize()
-                    val result = engine.loadModel(modelPath)
+                    // If MainActivity already loaded the model in this process, do not load
+                    // the same GGUF a second time. Cold boot/process restart still loads it here.
+                    val result = if (NdNativeRuntime.isLoadedFrom(modelPath)) {
+                        Log.i(NdResidentAiService.TAG, "Reusing process-resident native model")
+                        0
+                    } else {
+                        engine.initialize()
+                        val loadResult = engine.loadModel(modelPath)
+                        if (loadResult == 0) NdNativeRuntime.markLoaded(modelPath)
+                        loadResult
+                    }
                     Log.i(NdResidentAiService.TAG, if (result == 0) "Resident model ready" else "Resident model load failed: $result")
                     val manager = getSystemService(NotificationManager::class.java)
                     manager.notify(NdResidentAiService.NOTIFICATION_ID,
-                        buildNotification(if (result == 0) "Local model is loaded in background" else "Open ND to load your model"))
+                        buildNotification(if (result == 0) "Local model is resident; ready for ND" else "Open ND to load your model"))
                 } catch (t: Throwable) {
                     Log.e(NdResidentAiService.TAG, "Could not restore resident model", t)
                 }
