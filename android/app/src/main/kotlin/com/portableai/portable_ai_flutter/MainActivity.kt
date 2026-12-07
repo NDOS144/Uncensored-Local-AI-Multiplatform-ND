@@ -13,7 +13,7 @@ class MainActivity : FlutterActivity() {
     private val channelName = "nd_native_engine"
     private val nativeWorker = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val ndEngine = NativeNdEngine()
+    private val ndEngine = NdNativeRuntime.engine
     private var nativeStreamChannel: MethodChannel? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -125,6 +125,7 @@ class MainActivity : FlutterActivity() {
                                     val modelPath = call.argument<String>("path") ?: ""
                                     val loaded = ndEngine.loadModel(modelPath)
                                     if (loaded == 0) {
+                                        NdNativeRuntime.markLoaded(modelPath)
                                         getSharedPreferences("nd_resident_ai", MODE_PRIVATE)
                                             .edit().putString("last_model_path", modelPath).apply()
                                         val serviceIntent = android.content.Intent(this, NdResidentAiService::class.java)
@@ -142,6 +143,7 @@ class MainActivity : FlutterActivity() {
                                         .edit().remove("last_model_path").apply()
                                     stopService(android.content.Intent(this, NdResidentAiService::class.java))
                                     ndEngine.unload()
+                                    NdNativeRuntime.clearLoaded()
                                     true
                                 }
                                 "architecture" -> ndEngine.architecture()
