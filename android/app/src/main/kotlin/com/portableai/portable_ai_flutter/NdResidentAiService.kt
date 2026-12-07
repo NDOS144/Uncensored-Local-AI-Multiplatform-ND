@@ -69,15 +69,13 @@ class NdResidentAiService : Service() {
                 } catch (t: Throwable) {
                     Log.e(TAG, "Resident AI task failed", t)
                     updateNotification("ND background request failed; open ND")
-                } finally {
-                    stopSelfResult(startId)
                 }
             }
         } else {
             Log.w(TAG, "No saved model path; resident service cannot load a model")
             stopSelfResult(startId)
         }
-        return START_NOT_STICKY
+        return START_STICKY
     }
 
     private fun speakResponse(text: String) {
