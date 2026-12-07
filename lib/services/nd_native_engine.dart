@@ -48,5 +48,15 @@ class NdNativeEngine {
   Future<String> performanceStats() async =>
       (await _channel.invokeMethod<String>('performanceStats')) ?? '';
 
+  /// Submit a prompt to the resident Android service for inference and spoken reply.
+  /// This returns after Android accepts the request; generation happens service-side.
+  Future<String> backgroundGenerate(String prompt) async {
+    if (!Platform.isAndroid) throw UnsupportedError('Background ND service is Android-only.');
+    if (prompt.trim().isEmpty) throw ArgumentError('Prompt must not be empty.');
+    return (await _channel.invokeMethod<String>('backgroundGenerate', {
+      'prompt': prompt.trim(),
+    })) ?? 'Background request accepted';
+  }
+
   Future<void> unload() async => _channel.invokeMethod<void>('unload');
 }
