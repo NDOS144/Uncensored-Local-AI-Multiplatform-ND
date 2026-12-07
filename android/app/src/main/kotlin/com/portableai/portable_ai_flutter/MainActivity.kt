@@ -135,7 +135,15 @@ class MainActivity : FlutterActivity() {
                                 }
                                 "generate" -> ndEngine.generate(call.argument<String>("prompt") ?: "", call.argument<Int>("maxTokens") ?: 96)
                                 "primePrompt" -> ndEngine.primePrompt(call.argument<String>("prompt") ?: "")
-                                "unload" -> { ndEngine.unload(); true }
+                                "unload" -> {
+                                    // Explicit unload is a user-requested stop:
+                                    // clear boot restoration and stop the resident service.
+                                    getSharedPreferences("nd_resident_ai", MODE_PRIVATE)
+                                        .edit().remove("last_model_path").apply()
+                                    stopService(android.content.Intent(this, NdResidentAiService::class.java))
+                                    ndEngine.unload()
+                                    true
+                                }
                                 "architecture" -> ndEngine.architecture()
                                 "performanceStats" -> ndEngine.performanceStats()
                                 else -> null
