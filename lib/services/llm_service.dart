@@ -330,5 +330,14 @@ $userText
   }
 
   @override
-  void onClose() { unloadModel(); super.onClose(); }
+  void onClose() {
+    // Android's native model is process-wide and held resident by
+    // NdResidentAiService. A Flutter controller/service disposal must not
+    // unload it just because the chat UI is closed or GetX recreates this
+    // service. Explicit user unload still goes through unloadModel().
+    if (!Platform.isAndroid) {
+      unawaited(unloadModel());
+    }
+    super.onClose();
+  }
 }
