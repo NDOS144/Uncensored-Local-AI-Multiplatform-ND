@@ -242,7 +242,7 @@ class _SettingsBody extends StatelessWidget {
                   child: ValueListenableBuilder<bool>(
                     valueListenable: NdWakeWordService.instance.isListening,
                     builder: (context, listening, _) => SwitchListTile(
-                      title: Text('Listen for “Hey ND”', style: TextStyle(color: context.text, fontSize: 14)),
+                      title: Text('Listen for “Hey Siri” (current supported phrase)', style: TextStyle(color: context.text, fontSize: 14)),
                       subtitle: ValueListenableBuilder<String>(
                         valueListenable: NdWakeWordService.instance.status,
                         builder: (context, status, _) => Text(
