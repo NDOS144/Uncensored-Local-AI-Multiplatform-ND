@@ -31,7 +31,7 @@ jobs:
           mkdir -p android/app/src/main/assets/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01
           tar -xjf kws-model.tar.bz2 --strip-components=1 -C android/app/src/main/assets/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01
           cd android/app/src/main/assets/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01
-          printf 'HEY ND\nHEY ANDY\nHI ND\nHELLO ND\nOKAY ND\nHEY N D\nHEY INDEED\nHI ANDY\nND ARE YOU THERE\nHEY ANDY HEY\nHEY EHH DEE\nHEY AND THE\nHEY ANY THE\nHEY ON THE\n' > keywords_raw.txt
+          printf 'HEY ANDY\nHEY ND\nHEY N D\nHEY AND THE\nHEY INDEED\nND ARE YOU THERE\n' > keywords_raw.txt
           python3 -m pip install --disable-pip-version-check sherpa-onnx sentencepiece pypinyin
           curl -L --fail --retry 3 -o /tmp/text2token.py https://raw.githubusercontent.com/k2-fsa/sherpa-onnx/master/scripts/text2token.py
           test -s bpe.model
