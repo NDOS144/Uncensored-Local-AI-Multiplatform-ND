@@ -26,15 +26,15 @@ import java.util.Locale
  */
 class NDWakeWordService : Service() {
     companion object {
-        const val ACTION_START: String = "com.portableai.portable_ai_flutter.WAKE_START"
-        const val ACTION_STOP: String = "com.portableai.portable_ai_flutter.WAKE_STOP"
-        const val CHANNEL_ID: String = "nd_wake_word"
+        val ACTION_START: String = "com.portableai.portable_ai_flutter.WAKE_START"
+        val ACTION_STOP: String = "com.portableai.portable_ai_flutter.WAKE_STOP"
+        val CHANNEL_ID: String = "nd_wake_word"
         const NOTIFICATION_ID = 7310
         const PREFS = "nd_wake_state"
         const PREF_ENABLED = "wake_enabled"
         const MODEL_DIR = "sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01"
         const SAMPLE_RATE = 16000
-        private const val TAG = "ND_WAKE"
+        private val TAG = "ND_WAKE"
     }
 
     @Volatile private var listening = false
