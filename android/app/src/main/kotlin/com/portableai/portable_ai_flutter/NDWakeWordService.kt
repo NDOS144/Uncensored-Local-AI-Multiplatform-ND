@@ -112,7 +112,7 @@ class NDWakeWordService : Service() {
                                 } else if (utteranceId == "nd-wake-greeting") {
                                     Log.i(TAG, "Wake greeting TTS completed")
                                     mainHandler.post {
-                                        updateNotification("Greeting finished. Listening for “Hey ND” or “Hey ND / Hey Andy” again.")
+                                        updateNotification("Greeting finished. Listening for “Hey ND / Hey Andy” again.")
                                         startListening()
                                     }
                                 }
@@ -125,7 +125,7 @@ class NDWakeWordService : Service() {
                                         if (greetingPending) speakWakeGreeting()
                                     }
                                 } else if (utteranceId == "nd-wake-greeting") {
-                                    mainHandler.post { updateNotification("Greeting finished. Listening for “Hey ND” or “Hey ND / Hey Andy” again."); startListening() }
+                                    mainHandler.post { updateNotification("Greeting finished. Listening for “Hey ND / Hey Andy” again."); startListening() }
                                 }
                             }
                         })
@@ -150,7 +150,7 @@ class NDWakeWordService : Service() {
                         greetingTtsReady = false
                         if (greetingPending) {
                             greetingPending = false
-                            updateNotification("Greeting voice unavailable. Listening for “Hey ND” or “Hey ND / Hey Andy” again.")
+                            updateNotification("Greeting voice unavailable. Listening for “Hey ND / Hey Andy” again.")
                             startListening()
                         }
                     }
@@ -158,7 +158,7 @@ class NDWakeWordService : Service() {
                     Log.e(TAG, "Wake greeting TTS initialization failed: $status")
                     if (greetingPending) {
                         greetingPending = false
-                        updateNotification("Greeting voice unavailable. Listening for “Hey ND” or “Hey ND / Hey Andy” again.")
+                        updateNotification("Greeting voice unavailable. Listening for “Hey ND / Hey Andy” again.")
                         startListening()
                     }
                 }
@@ -168,10 +168,13 @@ class NDWakeWordService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action ?: ACTION_START) {
-            ACTION_STOP -> stopWakeService()
+            ACTION_STOP -> {
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(PREF_ENABLED, false).apply()
+                stopWakeService()
+            }
             ACTION_PAUSE -> pauseListening()
             ACTION_START_SPEECH -> {
-                startForeground(NOTIFICATION_ID, buildNotification("Voice command capture is disabled for now. Listening for “Hey ND” or “Hey ND / Hey Andy”."))
+                startForeground(NOTIFICATION_ID, buildNotification("Voice command capture is disabled for now. Listening for “Hey ND / Hey Andy”."))
                 listening = false
                 startListening()
             }
@@ -182,11 +185,12 @@ class NDWakeWordService : Service() {
                 }
             }
             ACTION_RESUME, ACTION_START, ACTION_START_FROM_NOTIFICATION -> {
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(PREF_ENABLED, true).apply()
                 if (intent?.action == ACTION_START_FROM_NOTIFICATION) {
                     getSharedPreferences("nd_wake_state", MODE_PRIVATE)
                         .edit().putBoolean("auto_start_after_boot", true).apply()
                 }
-                startForeground(NOTIFICATION_ID, buildNotification("Listening for “Hey ND” or “Hey ND / Hey Andy”"))
+                startForeground(NOTIFICATION_ID, buildNotification("Listening for “Hey ND / Hey Andy”"))
                 startListening()
             }
         }
@@ -405,7 +409,7 @@ class NDWakeWordService : Service() {
         speechRequested = false
         greetingRequested = false
         releaseSpeechRecognizer()
-        updateNotification("Conversation ended. Listening for “Hey ND” or “Hey ND / Hey Andy”...")
+        updateNotification("Conversation ended. Listening for “Hey ND / Hey Andy”...")
         mainHandler.postDelayed({
             if (!destroyed && !conversationMode) startListening()
         }, 500)
@@ -418,7 +422,7 @@ class NDWakeWordService : Service() {
         val tts = greetingTts
         if (!greetingTtsReady || tts == null) {
             greetingPending = true
-            updateNotification("“Hey ND” or “Hey ND / Hey Andy” heard. Preparing ND's greeting...")
+            updateNotification("“Hey ND / Hey Andy” heard. Preparing ND's greeting...")
             return
         }
         greetingPending = false
@@ -467,7 +471,7 @@ class NDWakeWordService : Service() {
     }
 
     private fun showWakeDetected() {
-        updateNotification("“Hey ND” or “Hey ND / Hey Andy” heard. ND is responding...")
+        updateNotification("“Hey ND / Hey Andy” heard. ND is responding...")
         sendBroadcast(Intent(ACTION_WAKE_WORD).setPackage(packageName))
     }
 
