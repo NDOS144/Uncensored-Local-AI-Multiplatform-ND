@@ -34,6 +34,10 @@ kotlin {
     }
 }
 
+dependencies {
+    implementation("com.github.k2-fsa.sherpa-onnx:sherpa-onnx:v2.0.3")
+}
+
 flutter {
     source = "../.."
 }
