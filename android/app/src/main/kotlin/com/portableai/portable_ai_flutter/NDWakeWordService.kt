@@ -26,9 +26,9 @@ import java.util.Locale
  */
 class NDWakeWordService : Service() {
     companion object {
-        const val ACTION_START = "com.portableai.portable_ai_flutter.WAKE_START"
-        const val ACTION_STOP = "com.portableai.portable_ai_flutter.WAKE_STOP"
-        const val CHANNEL_ID = "nd_wake_word"
+        const val ACTION_START: String = "com.portableai.portable_ai_flutter.WAKE_START"
+        const val ACTION_STOP: String = "com.portableai.portable_ai_flutter.WAKE_STOP"
+        const val CHANNEL_ID: String = "nd_wake_word"
         const NOTIFICATION_ID = 7310
         const PREFS = "nd_wake_state"
         const PREF_ENABLED = "wake_enabled"
