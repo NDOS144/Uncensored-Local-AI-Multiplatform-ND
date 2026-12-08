@@ -1061,6 +1061,8 @@ class _WakeWordSettingsCard extends StatefulWidget {
 }
 
 class _WakeWordSettingsCardState extends State<_WakeWordSettingsCard> {
+  Widget _card(BuildContext context, {required Widget child}) => Container(decoration: BoxDecoration(color: context.bgPanel, border: Border.all(color: context.border), borderRadius: BorderRadius.circular(12)), child: child);
+
   static const _channel = MethodChannel('nd_wake_word');
   bool _enabled = false;
   bool _busy = true;
