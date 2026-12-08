@@ -25,11 +25,36 @@ jobs:
           channel: 'stable'
           cache: true
 
+      - name: Download Sherpa-ONNX wake-word model and generate Hey ND / Hey Andy keywords
+        run: |
+          curl -L --fail --retry 3 -o kws-model.tar.bz2 https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01.tar.bz2
+          mkdir -p android/app/src/main/assets/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01
+          tar -xjf kws-model.tar.bz2 --strip-components=1 -C android/app/src/main/assets/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01
+          cd android/app/src/main/assets/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01
+          printf 'HEY ND\nHEY ANDY\nHEY ANDY HEY\nHEY EHH DEE\nHEY AND THE\nHEY ANY THE\nHEY N D\nHEY ON THE\n' > keywords_raw.txt
+          python3 -m pip install --disable-pip-version-check sherpa-onnx sentencepiece pypinyin
+          curl -L --fail --retry 3 -o /tmp/text2token.py https://raw.githubusercontent.com/k2-fsa/sherpa-onnx/master/scripts/text2token.py
+          test -s bpe.model
+          python3 /tmp/text2token.py --text keywords_raw.txt --tokens tokens.txt --tokens-type bpe --bpe-model bpe.model --output keywords.txt
+          test -s encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx
+          test -s decoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx
+          test -s joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx
+          test -s tokens.txt
+          test -s keywords.txt
+
       - name: Get dependencies
         run: flutter pub get
 
       - name: Build APK (arm64)
-        run: flutter build apk --release --target-platform android-arm64
+        run: flutter build apk --release --target-platform android-arm,android-arm64
+
+      - name: Verify Sherpa wake-word runtime and model assets in APK
+        run: |
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          unzip -l "$APK" | tee /tmp/apk-files.txt
+          grep -F "lib/armeabi-v7a/libsherpa-onnx-jni.so" /tmp/apk-files.txt
+          grep -F "lib/arm64-v8a/libsherpa-onnx-jni.so" /tmp/apk-files.txt
+          test -s android/app/src/main/assets/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01/keywords.txt
 
       - name: List build outputs
         if: always()
