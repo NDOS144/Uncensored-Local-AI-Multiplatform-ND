@@ -25,13 +25,13 @@ jobs:
           channel: 'stable'
           cache: true
 
-      - name: Download Sherpa-ONNX wake-word model and generate Hey ND / Hey Andy keywords
+      - name: Download Sherpa-ONNX wake-word model and generate ND wake phrase alternatives
         run: |
           curl -L --fail --retry 3 -o kws-model.tar.bz2 https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01.tar.bz2
           mkdir -p android/app/src/main/assets/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01
           tar -xjf kws-model.tar.bz2 --strip-components=1 -C android/app/src/main/assets/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01
           cd android/app/src/main/assets/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01
-          printf 'HEY ND\nHEY ANDY\nHEY ANDY HEY\nHEY EHH DEE\nHEY AND THE\nHEY ANY THE\nHEY N D\nHEY ON THE\n' > keywords_raw.txt
+          printf 'HEY ND\nHEY ANDY\nHI ND\nHELLO ND\nOKAY ND\nHEY N D\nHEY INDEED\nHI ANDY\nND ARE YOU THERE\nHEY ANDY HEY\nHEY EHH DEE\nHEY AND THE\nHEY ANY THE\nHEY ON THE\n' > keywords_raw.txt
           python3 -m pip install --disable-pip-version-check sherpa-onnx sentencepiece pypinyin
           curl -L --fail --retry 3 -o /tmp/text2token.py https://raw.githubusercontent.com/k2-fsa/sherpa-onnx/master/scripts/text2token.py
           test -s bpe.model
