@@ -16,14 +16,10 @@ subprojects {
     val newSubprojectBuildDir: Directory = newBuildDir.dir(project.name)
     project.layout.buildDirectory.value(newSubprojectBuildDir)
 }
+// Override plugin module SDK levels after their own build scripts configure them.
+// Register this before evaluationDependsOn, which can force early evaluation.
 subprojects {
-    project.evaluationDependsOn(":app")
-}
-
-// Align Android library plugins with the app's compile SDK as soon as the
-// Android library plugin is applied, before Gradle evaluates the project.
-subprojects {
-    plugins.withId("com.android.library") {
+    afterEvaluate {
         extensions.findByName("android")?.let { androidExtension ->
             androidExtension.javaClass
                 .methods
@@ -31,6 +27,9 @@ subprojects {
                 ?.invoke(androidExtension, 36)
         }
     }
+}
+subprojects {
+    project.evaluationDependsOn(":app")
 }
 
 tasks.register<Delete>("clean") {
