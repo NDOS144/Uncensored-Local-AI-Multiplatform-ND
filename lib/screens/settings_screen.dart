@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 
 import '../theme/app_colors.dart';
@@ -154,6 +155,13 @@ class _SettingsBody extends StatelessWidget {
                     },
                   ),
                 ),
+              ],
+
+              if (Platform.isAndroid) ...[
+                const SizedBox(height: 28),
+                _sectionHeader(context, 'Wake Word Assistant'),
+                const SizedBox(height: 12),
+                const _WakeWordSettingsCard(),
               ],
 
               const SizedBox(height: 28),
@@ -1044,3 +1052,90 @@ class _HardwareSettingsCardState extends State<_HardwareSettingsCard> {
   }
 }
 
+
+class _WakeWordSettingsCard extends StatefulWidget {
+  const _WakeWordSettingsCard();
+
+  @override
+  State<_WakeWordSettingsCard> createState() => _WakeWordSettingsCardState();
+}
+
+class _WakeWordSettingsCardState extends State<_WakeWordSettingsCard> {
+  static const _channel = MethodChannel('nd_wake_word');
+  bool _enabled = false;
+  bool _busy = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+  }
+
+  Future<void> _refresh() async {
+    try {
+      final value = await _channel.invokeMethod<bool>('isEnabled') ?? false;
+      if (mounted) setState(() { _enabled = value; _busy = false; });
+    } catch (e) {
+      if (mounted) setState(() { _busy = false; _error = e.toString(); });
+    }
+  }
+
+  Future<void> _setEnabled(bool value) async {
+    setState(() { _busy = true; _error = null; });
+    try {
+      await _channel.invokeMethod<bool>(value ? 'start' : 'stop');
+      if (mounted) setState(() { _enabled = value; _busy = false; });
+      Get.snackbar(
+        value ? 'Wake Word Enabled' : 'Wake Word Disabled',
+        value ? 'ND AI is listening for “Hey ND” or “Hey Andy” in the background.' : 'Background wake-word listening has stopped.',
+        snackPosition: SnackPosition.BOTTOM,
+        duration: const Duration(seconds: 3),
+      );
+    } on PlatformException catch (e) {
+      if (mounted) setState(() { _busy = false; _enabled = false; _error = e.message ?? e.code; });
+      Get.snackbar('Wake Word Error', e.message ?? e.code, snackPosition: SnackPosition.BOTTOM);
+    } catch (e) {
+      if (mounted) setState(() { _busy = false; _error = e.toString(); });
+      Get.snackbar('Wake Word Error', e.toString(), snackPosition: SnackPosition.BOTTOM);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _card(
+      context,
+      child: Column(
+        children: [
+          SwitchListTile(
+            title: Text('Offline wake-word listening', style: TextStyle(color: context.text, fontSize: 14)),
+            subtitle: Text(
+              _busy ? 'Checking wake service…' : _enabled ? 'Listening for “Hey ND” / “Hey Andy”' : 'Off — tap to enable Sherpa wake detection',
+              style: TextStyle(color: context.textD, fontSize: 12),
+            ),
+            secondary: Icon(Icons.mic_none_rounded, color: _enabled ? AppColors.accent : context.textM),
+            value: _enabled,
+            onChanged: _busy ? null : _setEnabled,
+            activeThumbColor: AppColors.accent,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'Uses Sherpa-ONNX offline keyword detection and Android microphone permission. It only detects the wake phrase and plays a greeting; speech-to-text command capture is not enabled.',
+                style: TextStyle(color: context.textD, fontSize: 11, height: 1.4),
+              ),
+            ),
+          ),
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: Text(_error!, style: const TextStyle(color: AppColors.red, fontSize: 12)),
+            ),
+        ],
+      ),
+    );
+  }
+}
