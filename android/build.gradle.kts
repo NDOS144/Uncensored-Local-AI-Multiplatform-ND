@@ -20,10 +20,10 @@ subprojects {
     project.evaluationDependsOn(":app")
 }
 
-// Align Android library plugins with the app's compile SDK. Some Flutter plugins
-// still declare API 34 while newer lifecycle dependencies require API 36.
+// Align Android library plugins with the app's compile SDK as soon as the
+// Android library plugin is applied, before Gradle evaluates the project.
 subprojects {
-    afterEvaluate {
+    plugins.withId("com.android.library") {
         extensions.findByName("android")?.let { androidExtension ->
             androidExtension.javaClass
                 .methods
