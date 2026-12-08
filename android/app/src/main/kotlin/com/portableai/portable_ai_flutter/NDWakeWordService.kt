@@ -230,7 +230,7 @@ class NDWakeWordService : Service() {
                     modelConfig = modelConfig,
                     keywordsFile = "$modelDir/keywords.txt",
                     keywordsScore = 3.0f,
-                    keywordsThreshold = 0.10f
+                    keywordsThreshold = 0.7f
                 )
                 failureStage = "creating Sherpa KeywordSpotter (native runtime/model compatibility)"
                 Log.i(TAG, "Initializing Sherpa KWS; required assets present")
