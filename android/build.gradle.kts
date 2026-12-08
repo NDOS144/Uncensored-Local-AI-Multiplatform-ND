@@ -20,6 +20,19 @@ subprojects {
     project.evaluationDependsOn(":app")
 }
 
+// Align Android library plugins with the app's compile SDK. Some Flutter plugins
+// still declare API 34 while newer lifecycle dependencies require API 36.
+subprojects {
+    afterEvaluate {
+        extensions.findByName("android")?.let { androidExtension ->
+            androidExtension.javaClass
+                .methods
+                .firstOrNull { it.name == "setCompileSdk" && it.parameterCount == 1 }
+                ?.invoke(androidExtension, 36)
+        }
+    }
+}
+
 tasks.register<Delete>("clean") {
     delete(rootProject.layout.buildDirectory)
 }
