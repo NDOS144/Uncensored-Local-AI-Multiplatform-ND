@@ -74,6 +74,7 @@ class NDWakeWordService : Service() {
     private var conversationSpeechStarted = false
     private val speechBuffer = StringBuilder()
     private var speechFinalizing = false
+    private var currentSpeechHypothesis = ""
     private val speechDebounce = Runnable { finalizeBufferedSpeech() }
     private val conversationTimeout = Runnable { handleConversationTimeout() }
 
@@ -112,7 +113,7 @@ class NDWakeWordService : Service() {
                                 } else if (utteranceId == "nd-wake-greeting") {
                                     Log.i(TAG, "Wake greeting TTS completed")
                                     mainHandler.post {
-                                        updateNotification("Greeting finished. Listening for “Hey ND / Hey Andy” again.")
+                                        updateNotification("Greeting finished. WAKE WORD ACTIVE • Listening for Hey Andy / Hey ND again.")
                                         startListening()
                                     }
                                 }
@@ -308,7 +309,7 @@ class NDWakeWordService : Service() {
                 mainHandler.postDelayed({
                     if (!destroyed && !listening && !speechRequested) {
                         Log.i(TAG, "Restarting wake-word listener after failure/cleanup")
-                        updateNotification("Listening for “Hey ND”")
+                        updateNotification("WAKE WORD ACTIVE • Listening for Hey Andy / Hey ND")
                         startListening()
                     }
                 }, 3000L)
@@ -343,18 +344,105 @@ class NDWakeWordService : Service() {
     // After greeting, return to keyword standby without transcribing ordinary speech.
     private fun startSpeechRecognition() {
         if (destroyed) return
-        updateNotification("Speech command capture is disabled for now. Listening for “Hey ND” / “Hey Andy”.")
-        mainHandler.postDelayed({ if (!destroyed) startListening() }, 350)
+        updateNotification("VOICE ACTIVE • Listening for your message")
+        currentSpeechHypothesis = ""
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            updateNotification("VOICE ERROR • Speech recognition unavailable; returning to wake listening")
+            mainHandler.postDelayed({ if (!destroyed) startListening() }, 1200)
+            return
+        }
+        releaseSpeechRecognizer()
+        val recognizer = SpeechRecognizer.createSpeechRecognizer(this)
+        speechRecognizer = recognizer
+        recognizer.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) {
+                updateNotification("VOICE ACTIVE • Listening; sends after 4 seconds of silence")
+            }
+            override fun onBeginningOfSpeech() {
+                updateNotification("VOICE ACTIVE • Hearing speech; keeping recognized words")
+            }
+            override fun onRmsChanged(rmsdB: Float) {}
+            override fun onBufferReceived(buffer: ByteArray?) {}
+            override fun onEndOfSpeech() {
+                if (speechBuffer.isNotEmpty() || currentSpeechHypothesis.isNotBlank()) scheduleSpeechDebounce()
+                updateNotification("VOICE ACTIVE • Speech ended; waiting 4 seconds for more words")
+            }
+            override fun onError(error: Int) {
+                Log.w(TAG, "SpeechRecognizer error=$error")
+                if (speechBuffer.isNotEmpty() || currentSpeechHypothesis.isNotBlank()) {
+                    scheduleSpeechDebounce()
+                    restartSpeechRecognitionIfNeeded()
+                } else if (!destroyed && conversationMode && !waitingForAiReply) {
+                    mainHandler.postDelayed({ startSpeechRecognition() }, 700)
+                } else if (!destroyed) {
+                    updateNotification("VOICE ERROR • No speech heard; wake standby resumes")
+                    mainHandler.postDelayed({ if (!destroyed) startListening() }, 1200)
+                }
+            }
+            override fun onResults(results: Bundle?) {
+                val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim().orEmpty()
+                if (text.isNotBlank()) addRecognizedSpeech(text)
+                currentSpeechHypothesis = ""
+                scheduleSpeechDebounce()
+                updateNotification("MESSAGE CAPTURED • Waiting 4 seconds in case you continue")
+                restartSpeechRecognitionIfNeeded()
+            }
+            override fun onPartialResults(partialResults: Bundle?) {
+                val text = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim().orEmpty()
+                if (text.isNotBlank()) {
+                    currentSpeechHypothesis = text
+                    updateNotification("VOICE ACTIVE • Recognizing: ${text.take(90)}")
+                }
+            }
+            override fun onEvent(eventType: Int, params: Bundle?) {}
+        })
+        val speechIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, java.util.Locale.getDefault().toLanguageTag())
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+            putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
+        }
+        try {
+            recognizer.startListening(speechIntent)
+            Log.i(TAG, "SpeechRecognizer started; 4s silence auto-send enabled")
+        } catch (error: Throwable) {
+            Log.e(TAG, "SpeechRecognizer start failed", error)
+            releaseSpeechRecognizer()
+            updateNotification("VOICE ERROR • Could not start speech recognition")
+            mainHandler.postDelayed({ if (!destroyed) startListening() }, 1200)
+        }
+    }
+
+    private fun addRecognizedSpeech(text: String) {
+        val cleaned = text.trim()
+        if (cleaned.isEmpty()) return
+        val existing = speechBuffer.toString().trim()
+        if (existing.isEmpty()) speechBuffer.append(cleaned)
+        else if (!existing.endsWith(cleaned, ignoreCase = true)) speechBuffer.append(" ").append(cleaned)
+        Log.i(TAG, "Speech segment appended; total chars=${speechBuffer.length}")
+    }
+
+    private fun restartSpeechRecognitionIfNeeded() {
+        if (destroyed || waitingForAiReply || speechFinalizing || !conversationMode) return
+        mainHandler.postDelayed({
+            if (!destroyed && conversationMode && !waitingForAiReply && !speechFinalizing) {
+                releaseSpeechRecognizer()
+                startSpeechRecognition()
+            }
+        }, 250)
     }
 
     private fun scheduleSpeechDebounce() {
         mainHandler.removeCallbacks(speechDebounce)
-        mainHandler.postDelayed(speechDebounce, 2500L)
-        Log.i(TAG, "Speech buffer quiet timer reset to 2500ms")
+        mainHandler.postDelayed(speechDebounce, 4000L)
+        Log.i(TAG, "Speech buffer quiet timer reset to 4000ms")
     }
 
     private fun finalizeBufferedSpeech() {
-        if (destroyed || speechFinalizing || speechBuffer.isEmpty()) return
+        if (destroyed || speechFinalizing || (speechBuffer.isEmpty() && currentSpeechHypothesis.isBlank())) return
+        if (currentSpeechHypothesis.isNotBlank()) addRecognizedSpeech(currentSpeechHypothesis)
+        currentSpeechHypothesis = ""
         speechFinalizing = true
         mainHandler.removeCallbacks(speechDebounce)
         releaseSpeechRecognizer()
@@ -369,8 +457,8 @@ class NDWakeWordService : Service() {
             conversationDeadline = 0L
             mainHandler.removeCallbacks(conversationTimeout)
         }
-        Log.i(TAG, "Speech buffer finalized after 2500ms quiet; chars=${combinedText.length}")
-        updateNotification("Message captured. ND is preparing your answer...")
+        Log.i(TAG, "Speech buffer finalized after 4000ms quiet; chars=${combinedText.length}")
+        updateNotification("MESSAGE SENT • Your speech was sent to ND; preparing response")
         sendBroadcast(Intent(ACTION_SPEECH_RESULT).setPackage(packageName)
             .putExtra(EXTRA_SPEECH_TEXT, combinedText))
     }
@@ -405,6 +493,7 @@ class NDWakeWordService : Service() {
         mainHandler.removeCallbacks(conversationTimeout)
         mainHandler.removeCallbacks(speechDebounce)
         speechBuffer.clear()
+        currentSpeechHypothesis = ""
         speechFinalizing = false
         speechRequested = false
         greetingRequested = false
@@ -471,7 +560,7 @@ class NDWakeWordService : Service() {
     }
 
     private fun showWakeDetected() {
-        updateNotification("“Hey ND / Hey Andy” heard. ND is responding...")
+        updateNotification("WAKE WORD DETECTED • ND greeting you; microphone command capture starting next")
         sendBroadcast(Intent(ACTION_WAKE_WORD).setPackage(packageName))
     }
 
