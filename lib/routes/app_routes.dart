@@ -4,7 +4,7 @@ import '../screens/splash_screen.dart';
 import '../screens/home_screen.dart';
 import '../screens/model_library_screen.dart';
 import '../screens/settings_screen.dart';
-import '../screens/api_endpoints_screen.dart';
+import '../screens/remote_model_server_screen.dart';
 import '../screens/logs_screen.dart';
 
 class AppRoutes {
@@ -12,7 +12,7 @@ class AppRoutes {
   static const home = '/home';
   static const modelLibrary = '/models';
   static const settings = '/settings';
-  static const apiEndpoints = '/api-endpoints';
+  static const remoteModelServer = '/remote-model-server';
   static const logs = '/logs';
 
   static final pages = [
