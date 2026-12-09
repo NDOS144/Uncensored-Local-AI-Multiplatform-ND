@@ -55,6 +55,7 @@ jobs:
           HEY AND THE @HEY_AND_THE
           HEY INDEED @HEY_INDEED
           HEY N D @HEY_N_D
+          ND ARE YOU THERE @ND_ARE_YOU_THERE
           EOF
           sherpa-onnx-cli text2token --tokens "$MODEL_DIR/tokens.txt" --tokens-type bpe --bpe-model "$MODEL_DIR/bpe.model" /tmp/nd-kws/raw_keywords.txt assets/nd_wake_keywords.txt
           test -s assets/nd_wake_keywords.txt
