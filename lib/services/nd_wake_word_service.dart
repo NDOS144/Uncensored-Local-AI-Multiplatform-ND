@@ -132,7 +132,7 @@ class NdWakeWordService {
           maxActivePaths: 4,
           numTrailingBlanks: 1,
           keywordsScore: 3.0,
-          keywordsThreshold: 0.10,
+          keywordsThreshold: 0.7,
         ),
       );
       _stream = _spotter!.createStream();
