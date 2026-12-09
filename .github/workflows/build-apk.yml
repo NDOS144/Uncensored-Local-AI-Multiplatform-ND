@@ -46,7 +46,7 @@ jobs:
           mkdir -p /tmp/nd-kws
           curl -fL --retry 3 --retry-delay 2 "https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01.tar.bz2" -o /tmp/nd-kws/model.tar.bz2
           tar -xjf /tmp/nd-kws/model.tar.bz2 -C /tmp/nd-kws
-          MODEL_DIR="$(find /tmp/nd-kws -type f -name bpe.model -printf '%h\\n' | head -n 1)"
+          MODEL_DIR="$(find /tmp/nd-kws -type f -name bpe.model -printf '%h\n' | head -n 1)"
           test -n "$MODEL_DIR"
           test -f "$MODEL_DIR/tokens.txt"
           cat > /tmp/nd-kws/raw_keywords.txt <<'EOF'
