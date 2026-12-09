@@ -101,15 +101,16 @@ class NdWakeVoiceService : Service() {
         putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-NG")
         putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "en-NG")
         putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+        putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
         putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
         putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
     }
 
     private fun startWakeListening() {
-        if (cooldown || commandMode) return
+        if (cooldown) return
         try {
             recognizer?.startListening(recognizerIntent())
-            updateNotification("Background standby • say “Hey ND”")
+            updateNotification(if (commandMode) "ND is listening for your command • 4-second silence sends it" else "Background standby • say “Hey ND”")
         } catch (t: Throwable) {
             Log.e(TAG, "Could not start wake listening", t)
             scheduleRestart(1500)
@@ -210,6 +211,8 @@ class NdWakeVoiceService : Service() {
         if (clean.isEmpty()) return base
         if (base.isBlank()) return clean
         if (base.equals(clean, ignoreCase = true) || base.endsWith(clean, ignoreCase = true)) return base
+        if (clean.startsWith(base, ignoreCase = true)) return clean
+        if (base.contains(clean, ignoreCase = true)) return base
         return "$base $clean"
     }
 
