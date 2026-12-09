@@ -233,7 +233,7 @@ class _SettingsBody extends StatelessWidget {
 
               // ── Offline Wake Word ─────────────────────────────
               if (Platform.isAndroid) ...[
-                _sectionHeader(context, 'Wake Word (Sherpa ONNX)'),
+                _sectionHeader(context, 'Background Wake Word & Voice'),
                 const SizedBox(height: 12),
                 _card(
                   context,
