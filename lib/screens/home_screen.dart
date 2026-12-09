@@ -35,8 +35,11 @@ class _HomeScreenState extends State<HomeScreen> {
   String _voiceCommittedText = '';
   bool _wakeConversationActive = false;
   bool _wakeRequestSent = false;
-  Timer? _wakeCaptureTimer;
-  static const Duration _wakeCaptureWindow = Duration(seconds: 25);
+  Timer? _wakeSilenceTimer;
+  Timer? _wakeCooldownTimer;
+  bool _wakeCooldownActive = false;
+  static const Duration _wakeSilenceWindow = Duration(seconds: 4);
+  static const Duration _wakeCooldownWindow = Duration(seconds: 30);
   bool _sidebarOpen = true;
   bool _autoScrollToBottom = true;
   String? _lastRenderedChatId;
@@ -54,9 +57,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _scrollController.addListener(_handleChatScroll);
     NdWakeWordService.instance.onWakeDetected = _activateWakeWord;
     _chatCtrl.onVoiceReplyComplete = () {
-      if (mounted && _wakeConversationActive) {
-        _returnToWakeListening();
-      } else if (mounted && _chatCtrl.handsFreeVoiceMode && !_isListeningForVoice) {
+      if (mounted && !_wakeConversationActive && !_wakeCooldownActive && _chatCtrl.handsFreeVoiceMode && !_isListeningForVoice) {
         _toggleVoiceInput();
       }
     };
@@ -67,7 +68,8 @@ class _HomeScreenState extends State<HomeScreen> {
     _chatCtrl.onVoiceReplyComplete = null;
     NdWakeWordService.instance.onWakeDetected = null;
     _chatCtrl.handsFreeVoiceMode = false;
-    _wakeCaptureTimer?.cancel();
+    _wakeSilenceTimer?.cancel();
+    _wakeCooldownTimer?.cancel();
     _voice.dispose();
     _scrollController.removeListener(_handleChatScroll);
     _scrollController.dispose();
@@ -102,30 +104,43 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _activateWakeWord() async {
-    if (!mounted) return;
+    if (!mounted || _wakeCooldownActive || _wakeConversationActive) return;
     if (_mobileTabIndex != 0) setState(() => _mobileTabIndex = 0);
     _wakeConversationActive = true;
     _wakeRequestSent = false;
     _voiceCommittedText = '';
     _msgController.clear();
-    Get.snackbar('ND Wake Word', 'Wake phrase detected. Speak now; I will listen for up to 25 seconds.', snackPosition: SnackPosition.BOTTOM);
-    await _voice.speak('I am here. What can I do for you?');
+    Get.snackbar('ND Wake Word', 'Wake phrase detected. Speak your command; ND sends it after 4 seconds of silence.', snackPosition: SnackPosition.BOTTOM);
+    await _voice.speak('I am here sir, how can I help?');
     if (mounted && !_isListeningForVoice) {
       await _toggleVoiceInput();
-      _wakeCaptureTimer?.cancel();
-      _wakeCaptureTimer = Timer(_wakeCaptureWindow, () {
-        if (!_wakeConversationActive || _wakeRequestSent) return;
-        final captured = _msgController.text.trim();
-        if (captured.isNotEmpty) {
-          _wakeRequestSent = true;
-          setState(() => _isListeningForVoice = false);
-          _voice.stopListening();
-          _send();
-        } else {
-          _returnToWakeListening();
-        }
-      });
     }
+  }
+
+  void _resetWakeSilenceTimer() {
+    if (!_wakeConversationActive || _wakeRequestSent || _msgController.text.trim().isEmpty) return;
+    _wakeSilenceTimer?.cancel();
+    _wakeSilenceTimer = Timer(_wakeSilenceWindow, _finishWakeCommand);
+  }
+
+  Future<void> _finishWakeCommand() async {
+    if (!_wakeConversationActive || _wakeRequestSent) return;
+    final captured = _msgController.text.trim();
+    if (captured.isEmpty) return;
+    _wakeRequestSent = true;
+    _wakeConversationActive = false;
+    _wakeSilenceTimer?.cancel();
+    if (mounted) setState(() => _isListeningForVoice = false);
+    await _voice.stopListening();
+    _send();
+    _wakeCooldownActive = true;
+    _wakeCooldownTimer?.cancel();
+    _wakeCooldownTimer = Timer(_wakeCooldownWindow, () async {
+      _wakeCooldownActive = false;
+      if (mounted) {
+        await NdWakeWordService.instance.start();
+      }
+    });
   }
 
   Future<void> _toggleHandsFreeMode() async {
@@ -172,14 +187,15 @@ class _HomeScreenState extends State<HomeScreen> {
         // Commit final speech segments so brief pauses don't erase earlier words.
         _voiceCommittedText = _joinVoiceTranscript(_voiceCommittedText, words);
         setState(() => _msgController.text = _voiceCommittedText);
-        // In wake-triggered mode, a recognizer final can occur at a short
-        // pause inside the user's sentence. Keep collecting segments for the
-        // full 25-second wake window; its timer submits the combined transcript.
+        _resetWakeSilenceTimer();
+        // Android may finalize an utterance at a short pause; resume dictation
+        // so new speech is appended and the four-second silence timer restarts.
         _continueVoiceAfterFinal();
       } else {
         // Partial results are hypotheses for the current segment only.
         setState(() => _msgController.text =
             _joinVoiceTranscript(_voiceCommittedText, words));
+        _resetWakeSilenceTimer();
       }
     });
     if (!started && mounted && _isListeningForVoice) {
@@ -193,7 +209,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _returnToWakeListening() async {
-    _wakeCaptureTimer?.cancel();
+    _wakeSilenceTimer?.cancel();
     if (!mounted) return;
     _wakeConversationActive = false;
     _wakeRequestSent = false;
