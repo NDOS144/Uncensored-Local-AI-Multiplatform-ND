@@ -7,7 +7,6 @@ import '../theme/app_colors.dart';
 import '../controllers/chat_controller.dart';
 import '../controllers/theme_controller.dart';
 import '../controllers/model_controller.dart';
-import '../services/remote_model_server_service.dart';
 import '../services/model_manager.dart';
 import '../services/background_optimizer_service.dart';
 import '../services/chat_storage_service.dart';
@@ -41,7 +40,6 @@ class _SettingsBody extends StatelessWidget {
     final chatCtrl = Get.find<ChatController>();
     final modelManager = Get.find<ModelManager>();
     final themeCtrl = Get.find<ThemeController>();
-    final remoteModelServer = Get.find<RemoteModelServerService>();
     final storage = Get.find<ChatStorageService>();
 
     return Column(
