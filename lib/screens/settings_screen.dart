@@ -405,19 +405,16 @@ class _SettingsBody extends StatelessWidget {
               const SizedBox(height: 12),
               _card(
                 context,
-                child: Obx(() {
-                  final enabled = storage.useRemoteModelServer;
-                  return ListTile(
-                    leading: Icon(Icons.cloud_outlined, color: enabled ? AppColors.accent : context.textM),
-                    title: Text(enabled ? 'Remote model selected' : 'On-device model selected', style: TextStyle(color: context.text, fontSize: 14)),
-                    subtitle: Text(
-                      enabled ? 'Provider: ${storage.remoteModelName}\n${storage.remoteModelBaseUrl}' : 'Local GGUF inference remains active.',
-                      style: TextStyle(color: context.textD, fontSize: 12),
-                    ),
-                    trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14),
-                    onTap: () => Get.toNamed('/remote-model-server'),
-                  );
-                }),
+                child: ListTile(
+                  leading: Icon(Icons.cloud_outlined, color: storage.useRemoteModelServer ? AppColors.accent : context.textM),
+                  title: Text(storage.useRemoteModelServer ? 'Remote model selected' : 'On-device model selected', style: TextStyle(color: context.text, fontSize: 14)),
+                  subtitle: Text(
+                    storage.useRemoteModelServer ? 'Provider: ${storage.remoteModelName}\n${storage.remoteModelBaseUrl}' : 'Local GGUF inference remains active.',
+                    style: TextStyle(color: context.textD, fontSize: 12),
+                  ),
+                  trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14),
+                  onTap: () => Get.toNamed('/remote-model-server'),
+                ),
               ),
 
               const SizedBox(height: 28),
