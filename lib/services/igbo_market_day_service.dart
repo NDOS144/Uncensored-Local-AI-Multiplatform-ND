@@ -128,9 +128,9 @@ class IgboMarketDayService {
 
     final formatted = _formatDate(target);
     if (marketQuestion) {
-      return '$formatted is \${marketDayFor(target)} in the Igbo four-day market cycle.';
+      return '$formatted is ${marketDayFor(target)} in the Igbo four-day market cycle.';
     }
-    return '$formatted falls on a \${_weekdayName(target.weekday)}.';
+    return '$formatted falls on a ${_weekdayName(target.weekday)}.';
   }
 
   String _weekdayName(int weekday) {
