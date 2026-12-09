@@ -45,6 +45,7 @@ void ndWakeBackgroundMain() {
     }
   });
 
-  // Android foreground service owns this engine and waits for the status
-  // callback before displaying that Sherpa has actually entered standby.
+  // Signal Android only after the Dart channel handler is installed. This
+  // replaces a fixed startup delay that could call startSherpa too early.
+  unawaited(channel.invokeMethod<void>('sherpaBackgroundReady'));
 }
