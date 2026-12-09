@@ -18,6 +18,32 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "nd_background_voice")
+            .setMethodCallHandler { call, result ->
+                try {
+                    val serviceIntent = android.content.Intent(this, NdWakeVoiceService::class.java)
+                    when (call.method) {
+                        "start" -> {
+                            serviceIntent.action = NdWakeVoiceService.ACTION_START
+                            if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(serviceIntent)
+                            else startService(serviceIntent)
+                            result.success(true)
+                        }
+                        "stop" -> {
+                            serviceIntent.action = NdWakeVoiceService.ACTION_STOP
+                            startService(serviceIntent)
+                            result.success(true)
+                        }
+                        "isEnabled" -> result.success(
+                            getSharedPreferences(NdWakeVoiceService.PREFS, MODE_PRIVATE)
+                                .getBoolean(NdWakeVoiceService.KEY_ENABLED, false)
+                        )
+                        else -> result.notImplemented()
+                    }
+                } catch (error: Throwable) {
+                    result.error("ND_BACKGROUND_VOICE", error.message, null)
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "nd_shizuku")
             .setMethodCallHandler { call, result ->
                 try {
