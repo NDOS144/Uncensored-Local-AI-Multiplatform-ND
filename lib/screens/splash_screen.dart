@@ -6,7 +6,7 @@ import '../theme/app_colors.dart';
 import '../services/llm_service.dart';
 import '../services/model_manager.dart';
 import '../services/chat_storage_service.dart';
-import '../services/local_api_server_service.dart';
+
 import '../services/wakelock_service.dart';
 import '../services/log_service.dart';
 import '../services/background_optimizer_service.dart';
@@ -47,7 +47,7 @@ class _SplashScreenState extends State<SplashScreen> {
 
       setState(() => _status = 'Preparing local API...');
       log.info('Preparing local API...', source: 'Splash');
-      await Get.find<LocalApiServerService>().init();
+
 
       setState(() => _status = 'Setting up background services...');
       log.info('Setting up background services...', source: 'Splash');
