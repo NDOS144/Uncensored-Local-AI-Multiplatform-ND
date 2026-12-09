@@ -122,7 +122,8 @@ class NdWakeWordService {
         throw StateError('Wake phrase keyword file is empty. Build must generate it with Sherpa text2token.');
       }
       final activePhrase = wakePhrase;
-      final encodedKeywords = keywords.join('\n');\n      final keywordBytes = utf8.encode(encodedKeywords);
+      final encodedKeywords = keywords.join('\n');
+      final keywordBytes = utf8.encode(encodedKeywords);
       _spotter = sherpa.KeywordSpotter(
         sherpa.KeywordSpotterConfig(
           model: model,
