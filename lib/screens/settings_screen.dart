@@ -240,25 +240,33 @@ class _SettingsBody extends StatelessWidget {
                   child: ValueListenableBuilder<bool>(
                     valueListenable: NdWakeWordService.instance.isListening,
                     builder: (context, listening, _) => SwitchListTile(
-                      title: Text('Listen for “Hey Siri” (current supported phrase)', style: TextStyle(color: context.text, fontSize: 14)),
+                      title: Text('Background wake-word service', style: TextStyle(color: context.text, fontSize: 14)),
                       subtitle: ValueListenableBuilder<String>(
                         valueListenable: NdWakeWordService.instance.status,
                         builder: (context, status, _) => Text(
-                          status,
+                          listening ? 'Foreground service active • “Hey ND” and wake aliases • 4s silence • 30s cooldown' : status,
                           style: TextStyle(color: context.textD, fontSize: 12),
                         ),
                       ),
                       secondary: Icon(Icons.hearing_rounded, color: listening ? AppColors.accent : context.textM),
                       value: listening,
                       onChanged: NdWakeWordService.instance.isBusy.value ? null : (enabled) async {
+                        const channel = MethodChannel('nd_background_voice');
                         final wake = NdWakeWordService.instance;
-                        if (enabled) {
-                          await wake.start();
-                          if (!wake.isListening.value) {
-                            Get.snackbar('Wake Word Setup', wake.status.value, snackPosition: SnackPosition.BOTTOM);
+                        try {
+                          if (enabled) {
+                            // Use the Android foreground service; do not start the screen-bound Dart recorder.
+                            await wake.stop();
+                            await channel.invokeMethod<bool>('start');
+                            wake.status.value = 'Background voice service enabled';
+                            wake.isListening.value = true;
+                          } else {
+                            await channel.invokeMethod<bool>('stop');
+                            wake.status.value = 'Background voice service off';
+                            wake.isListening.value = false;
                           }
-                        } else {
-                          await wake.stop();
+                        } catch (error) {
+                          Get.snackbar('Background Voice', 'Could not start the Android service: $error', snackPosition: SnackPosition.BOTTOM);
                         }
                       },
                       activeThumbColor: AppColors.accent,
