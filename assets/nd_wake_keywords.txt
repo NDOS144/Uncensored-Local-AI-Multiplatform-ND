@@ -1,0 +1,1 @@
+# Generated during GitHub Actions with sherpa-onnx-cli text2token for the bundled GigaSpeech BPE model.\n
