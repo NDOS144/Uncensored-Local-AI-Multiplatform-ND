@@ -114,7 +114,7 @@ class NdWakeWordService {
       // against this exact GigaSpeech BPE model. Never guess BPE pieces here.
       final keywordBuffer = await rootBundle.loadString('assets/nd_wake_keywords.txt');
       final keywords = keywordBuffer
-          .split('\\n')
+          .split('\n')
           .map((line) => line.trim())
           .where((line) => line.isNotEmpty && !line.startsWith('#'))
           .toList(growable: false);
@@ -122,7 +122,7 @@ class NdWakeWordService {
         throw StateError('Wake phrase keyword file is empty. Build must generate it with Sherpa text2token.');
       }
       final activePhrase = wakePhrase;
-      final encodedKeywords = keywords.join('\\n');\n      final keywordBytes = utf8.encode(encodedKeywords);
+      final encodedKeywords = keywords.join('\n');\n      final keywordBytes = utf8.encode(encodedKeywords);
       _spotter = sherpa.KeywordSpotter(
         sherpa.KeywordSpotterConfig(
           model: model,
