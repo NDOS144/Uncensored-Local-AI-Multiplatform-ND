@@ -6,6 +6,7 @@ import 'package:get/get.dart';
 import 'package:llamadart/llamadart.dart';
 import 'package:path/path.dart' as p;
 import 'wakelock_service.dart';
+import 'remote_model_server_service.dart';
 import 'chat_storage_service.dart';
 import 'log_service.dart';
 import 'nd_native_engine.dart';
@@ -172,6 +173,18 @@ $userText
   }
 
   Stream<String> generate({required List<Map<String, String>> messages, String? systemPrompt, double temperature = 0.7}) async* {
+    final storage = Get.find<ChatStorageService>();
+    if (storage.useRemoteModelServer) {
+      if (isGenerating.value) throw StateError('Another generation is already in progress.');
+      isGenerating.value = true; tokensPerSecond.value = 0.0;
+      final remoteMessages = [...messages];
+      if (systemPrompt != null && systemPrompt.trim().isNotEmpty) remoteMessages.insert(0, {'role': 'system', 'content': systemPrompt});
+      try {
+        final remote = RemoteModelServerService(storage);
+        await for (final chunk in remote.generate(remoteMessages, maxTokens: 160)) { yield chunk; }
+      } finally { isGenerating.value = false; }
+      return;
+    }
     if (!isLoaded.value || (Platform.isAndroid ? _ndNative == null : _engine == null)) throw StateError('No model loaded. Call loadModel() first.');
     if (isGenerating.value) throw StateError('Another generation is already in progress.');
     isGenerating.value = true; tokensPerSecond.value = 0.0;
@@ -238,7 +251,19 @@ $userText
   }
 
   Stream<String> generateChatCompletion({required List<LlamaChatMessage> messages, GenerationParams params = const GenerationParams()}) async* {
-    if (_engine == null || !isLoaded.value) throw StateError('No model loaded. Call loadModel() first.');
+    final storage = Get.find<ChatStorageService>();
+    if (storage.useRemoteModelServer) {
+      if (isGenerating.value) throw StateError('Another generation is already in progress.');
+      isGenerating.value = true;
+      try {
+        await for (final chunk in RemoteModelServerService(storage).generate(
+          messages.map((m) => {'role': m.role.name, 'content': m.content}).toList(),
+          maxTokens: params.maxTokens,
+        )) { yield chunk; }
+      } finally { isGenerating.value = false; }
+      return;
+    }
+    if (!isLoaded.value || (Platform.isAndroid ? _ndNative == null : _engine == null)) throw StateError('No model loaded. Call loadModel() first.');
     if (isGenerating.value) throw StateError('Another generation is already in progress.');
     isGenerating.value = true; tokensPerSecond.value = 0.0;
     final stopwatch = Stopwatch()..start(); int tokenCount = 0;
