@@ -29,8 +29,8 @@ class AppRoutes {
       transition: Transition.rightToLeft,
     ),
     GetPage(
-      name: apiEndpoints,
-      page: () => const ApiEndpointsScreen(),
+      name: remoteModelServer,
+      page: () => const RemoteModelServerScreen(),
       transition: Transition.rightToLeft,
     ),
     GetPage(
