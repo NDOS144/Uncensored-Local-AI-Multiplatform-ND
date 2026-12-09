@@ -33,7 +33,7 @@ class IgboMarketDayService {
       r'\b(market day|igbo calendar|igbo day|marketday|market days|eke|orie|afo|nkwo)\b',
     ).hasMatch(q);
     final timeQuestion = RegExp(
-      r'\\b(what time is it|what is the time|current time|time now|tell me the time)\\b',
+      r'\b(what time is it|what is the time|current time|time now|tell me the time)\b',
     ).hasMatch(q);
     if (timeQuestion) {
       final now = DateTime.now();
