@@ -77,7 +77,20 @@ class NdWakeVoiceService : Service() {
             channel.setMethodCallHandler { call, result ->
                 when (call.method) {
                     "wakeDetected" -> {
+                        Log.i(TAG, "Sherpa reported a wake phrase")
                         main.post { enterCommandMode() }
+                        result.success(true)
+                    }
+                    "sherpaStatus" -> {
+                        val listening = call.argument<Boolean>("listening") ?: false
+                        val status = call.argument<String>("status") ?: "Sherpa status unavailable"
+                        Log.i(TAG, "Sherpa status: listening=$listening, message=$status")
+                        main.post {
+                            updateNotification(
+                                if (listening) "Sherpa offline standby • say a wake phrase"
+                                else "Wake detector not ready • $status"
+                            )
+                        }
                         result.success(true)
                     }
                     else -> result.notImplemented()
@@ -92,11 +105,11 @@ class NdWakeVoiceService : Service() {
                     "ndWakeBackgroundMain"
                 )
             )
-            updateNotification("Starting Sherpa-ONNX offline wake detector…")
+            updateNotification("Initializing Sherpa offline wake detector…")
             main.postDelayed({
                 if (wakeEngine != null && !commandMode) {
                     channel.invokeMethod("startSherpa", null)
-                    updateNotification("Sherpa offline standby • say “Hey ND”")
+                    updateNotification("Sherpa initialization requested • waiting for detector status")
                 }
             }, 1200)
         } catch (t: Throwable) {
