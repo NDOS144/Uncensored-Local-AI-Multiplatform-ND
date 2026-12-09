@@ -81,6 +81,16 @@ class NdWakeVoiceService : Service() {
                         main.post { enterCommandMode() }
                         result.success(true)
                     }
+                    "sherpaBackgroundReady" -> {
+                        Log.i(TAG, "Background Sherpa Dart channel is ready; starting detector")
+                        main.post {
+                            if (!commandMode) {
+                                updateNotification("Starting Sherpa detector and microphone…")
+                                channel.invokeMethod("startSherpa", null)
+                            }
+                        }
+                        result.success(true)
+                    }
                     "sherpaStatus" -> {
                         val listening = call.argument<Boolean>("listening") ?: false
                         val status = call.argument<String>("status") ?: "Sherpa status unavailable"
@@ -106,12 +116,7 @@ class NdWakeVoiceService : Service() {
                 )
             )
             updateNotification("Initializing Sherpa offline wake detector…")
-            main.postDelayed({
-                if (wakeEngine != null && !commandMode) {
-                    channel.invokeMethod("startSherpa", null)
-                    updateNotification("Sherpa initialization requested • waiting for detector status")
-                }
-            }, 1200)
+            // Dart calls sherpaBackgroundReady once its method handler is installed.
         } catch (t: Throwable) {
             Log.e(TAG, "Could not start background Sherpa Flutter engine", t)
             updateNotification("Sherpa wake engine failed • open ND to retry")
