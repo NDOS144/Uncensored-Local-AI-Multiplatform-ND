@@ -42,7 +42,7 @@ jobs:
 
       - name: Generate Sherpa BPE keywords for ND wake phrase and aliases
         run: |
-          python3 -m pip install --disable-pip-version-check sherpa-onnx
+          python3 -m pip install --disable-pip-version-check sherpa-onnx sentencepiece
           mkdir -p /tmp/nd-kws
           curl -fL --retry 3 --retry-delay 2 "https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01.tar.bz2" -o /tmp/nd-kws/model.tar.bz2
           tar -xjf /tmp/nd-kws/model.tar.bz2 -C /tmp/nd-kws
