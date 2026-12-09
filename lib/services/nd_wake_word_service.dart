@@ -17,7 +17,7 @@ class NdWakeWordService {
   NdWakeWordService._();
   static final NdWakeWordService instance = NdWakeWordService._();
 
-  static const String wakePhrase = 'Hey Siri';
+  static const String wakePhrase = 'Hey Andy';
   static const int sampleRate = 16000;
   static const String _modelArchiveUrl =
       'https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/'
