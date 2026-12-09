@@ -77,24 +77,17 @@ class ChatStorageService extends GetxService {
 
   set lastModelId(String value) => _settingsBox.put('last_model_id', value);
 
-  bool get localApiServerEnabled =>
-      _settingsBox.get('local_api_server_enabled', defaultValue: false) as bool;
+  bool get useRemoteModelServer => _settingsBox.get('use_remote_model_server', defaultValue: false) as bool;
+  set useRemoteModelServer(bool value) => _settingsBox.put('use_remote_model_server', value);
 
-  set localApiServerEnabled(bool value) =>
-      _settingsBox.put('local_api_server_enabled', value);
+  String get remoteModelBaseUrl => _settingsBox.get('remote_model_base_url', defaultValue: 'http://127.0.0.1:11434/v1') as String;
+  set remoteModelBaseUrl(String value) => _settingsBox.put('remote_model_base_url', value);
 
-  int get localApiServerPort =>
-      (_settingsBox.get('local_api_server_port', defaultValue: 4891) as num)
-          .toInt();
+  String get remoteModelName => _settingsBox.get('remote_model_name', defaultValue: 'llama3.2') as String;
+  set remoteModelName(String value) => _settingsBox.put('remote_model_name', value);
 
-  set localApiServerPort(int value) =>
-      _settingsBox.put('local_api_server_port', value);
-
-  bool get localApiAllInterfaces =>
-      _settingsBox.get('local_api_all_interfaces', defaultValue: false) as bool;
-
-  set localApiAllInterfaces(bool value) =>
-      _settingsBox.put('local_api_all_interfaces', value);
+  String get remoteModelApiKey => _settingsBox.get('remote_model_api_key', defaultValue: '') as String;
+  set remoteModelApiKey(String value) => _settingsBox.put('remote_model_api_key', value);
 
   // ── Hardware Settings ──────────────────────────────────────
 
