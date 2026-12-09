@@ -137,8 +137,22 @@ or times beyond this timestamp, explain uncertainty rather than guessing.
     final chat = activeChat;
     if (chat == null) return;
 
-    // Let ND's loaded model interpret likely device-control requests first.
-    // Keyword matching is only a lightweight filter; it does not decide the action.
+    // Execute clear, supported phone commands directly through the native bridge.
+    // This path deliberately bypasses LLM intent parsing for reliability and speed.
+    final directPhoneReply = await _phoneControl.handleCommand(text);
+    if (directPhoneReply != null) {
+      chat.messages.add(MessageModel(role: MessageRole.user, content: text.trim()));
+      chat.messages.add(MessageModel(role: MessageRole.assistant, content: directPhoneReply));
+      chat.autoTitle();
+      chat.updatedAt = DateTime.now();
+      _storage.saveChat(chat);
+      chats.refresh();
+      await _voice.speak(directPhoneReply);
+      onVoiceReplyComplete?.call();
+      return;
+    }
+
+    // Keep model-based interpretation as a fallback for broader device requests.
     if (_phoneControl.mightBeDeviceCommand(text)) {
       final intent = await _llm.interpretPhoneCommand(text);
       if (intent != null) {
@@ -168,6 +182,9 @@ or times beyond this timestamp, explain uncertainty rather than guessing.
       chat.updatedAt = DateTime.now();
       _storage.saveChat(chat);
       chats.refresh();
+      // Deterministic date/time/Igbo calendar answers should be spoken as well as shown.
+      await _voice.speak(marketDayReply);
+      onVoiceReplyComplete?.call();
       return;
     }
 
