@@ -1,0 +1,276 @@
+package com.portableai.portable_ai_flutter
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Intent
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
+import android.util.Log
+import java.util.Locale
+
+/**
+ * Persistent Android foreground voice assistant.
+ * Wake detection and the 4-second command silence window are service-owned,
+ * so they do not depend on the Flutter HomeScreen remaining mounted.
+ */
+class NdWakeVoiceService : Service() {
+    private val main = Handler(Looper.getMainLooper())
+    private var recognizer: SpeechRecognizer? = null
+    private var tts: TextToSpeech? = null
+    private var commandMode = false
+    private var commandText = ""
+    private var restarting = false
+    private var cooldown = false
+    private var silenceTimer: Runnable? = null
+    private var cooldownTimer: Runnable? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        createChannel()
+        startForeground(NOTIFICATION_ID, notification("Wake phrase standby • listening in background"))
+        tts = TextToSpeech(applicationContext) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                tts?.language = Locale("en", "NG")
+            } else Log.w(TAG, "TTS initialization status=$status")
+        }
+        createRecognizer()
+        startWakeListening()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_ENABLED, false).apply()
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_ENABLED, true).apply()
+        return START_STICKY
+    }
+
+    private fun createRecognizer() {
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            updateNotification("Speech recognition is unavailable on this phone")
+            stopSelf()
+            return
+        }
+        recognizer = SpeechRecognizer.createSpeechRecognizer(this)
+        recognizer?.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(params: android.os.Bundle?) {}
+            override fun onBeginningOfSpeech() {
+                if (commandMode) resetSilenceTimer()
+            }
+            override fun onRmsChanged(rmsdB: Float) {}
+            override fun onBufferReceived(buffer: ByteArray?) {}
+            override fun onEndOfSpeech() {
+                if (commandMode) resetSilenceTimer()
+            }
+            override fun onError(error: Int) {
+                Log.w(TAG, "SpeechRecognizer error=$error; retrying")
+                if (!cooldown) scheduleRestart(900)
+            }
+            override fun onResults(results: android.os.Bundle?) {
+                val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+                handleRecognized(text)
+                if (!cooldown) scheduleRestart(250)
+            }
+            override fun onPartialResults(partialResults: android.os.Bundle?) {
+                val text = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+                if (commandMode && text.isNotBlank()) {
+                    commandText = mergeTranscript(commandText, text)
+                    resetSilenceTimer()
+                    updateNotification("ND is capturing your command…")
+                } else if (!commandMode && isWakePhrase(text)) {
+                    enterCommandMode()
+                }
+            }
+            override fun onEvent(eventType: Int, params: android.os.Bundle?) {}
+        })
+    }
+
+    private fun recognizerIntent(): Intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+        putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-NG")
+        putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "en-NG")
+        putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+        putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+        putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
+    }
+
+    private fun startWakeListening() {
+        if (cooldown || commandMode) return
+        try {
+            recognizer?.startListening(recognizerIntent())
+            updateNotification("Background standby • say “Hey ND”")
+        } catch (t: Throwable) {
+            Log.e(TAG, "Could not start wake listening", t)
+            scheduleRestart(1500)
+        }
+    }
+
+    private fun handleRecognized(text: String) {
+        if (text.isBlank()) return
+        if (!commandMode && isWakePhrase(text)) {
+            enterCommandMode()
+            return
+        }
+        if (commandMode) {
+            commandText = mergeTranscript(commandText, text)
+            resetSilenceTimer()
+        }
+    }
+
+    private fun isWakePhrase(text: String): Boolean {
+        val normalized = text.lowercase(Locale.ROOT)
+            .replace(Regex("[^a-z0-9 ]"), " ")
+            .replace(Regex("\\s+"), " ").trim()
+        return listOf(
+            "hey nd", "hey n d", "hey and the", "hey indeed",
+            "hey andy", "nd are you there"
+        ).any { normalized.contains(it) }
+    }
+
+    private fun enterCommandMode() {
+        if (commandMode || cooldown) return
+        commandMode = true
+        commandText = ""
+        try { recognizer?.cancel() } catch (_: Throwable) {}
+        updateNotification("Wake phrase detected • waiting for your command")
+        tts?.speak("I am here sir, how can I help?", TextToSpeech.QUEUE_FLUSH, null, "nd_wake_greeting")
+        scheduleRestart(1800)
+    }
+
+    private fun resetSilenceTimer() {
+        silenceTimer?.let { main.removeCallbacks(it) }
+        val task = Runnable { finishCommand() }
+        silenceTimer = task
+        main.postDelayed(task, 4000)
+    }
+
+    private fun finishCommand() {
+        if (!commandMode || commandText.isBlank()) {
+            commandMode = false
+            commandText = ""
+            startWakeListening()
+            return
+        }
+        val prompt = commandText.trim()
+        commandMode = false
+        commandText = ""
+        cooldown = true
+        try { recognizer?.cancel() } catch (_: Throwable) {}
+        updateNotification("ND is processing your voice command")
+        Thread {
+            val prefs = getSharedPreferences(NdResidentAiService.PREFS, MODE_PRIVATE)
+            val modelPath = prefs.getString(NdResidentAiService.KEY_MODEL_PATH, null)
+            var answer = ""
+            try {
+                if (modelPath.isNullOrBlank()) {
+                    answer = "Please open ND and load your local model first."
+                } else {
+                    val result = NdNativeRuntime.runSerialized {
+                        if (!NdNativeRuntime.isLoadedFrom(modelPath)) {
+                            val init = NdNativeRuntime.engine.initialize()
+                            if (init != 0) return@runSerialized "ND engine initialization failed: $init"
+                            val loaded = NdNativeRuntime.engine.loadModel(modelPath)
+                            if (loaded != 0) return@runSerialized "ND model loading failed: $loaded"
+                            NdNativeRuntime.markLoaded(modelPath)
+                        }
+                        NdNativeRuntime.engine.generate(prompt, 160)
+                    }
+                    answer = result.orEmpty()
+                }
+            } catch (t: Throwable) {
+                Log.e(TAG, "Background voice inference failed", t)
+                answer = "Sorry sir, I could not process that command in the background."
+            }
+            main.post {
+                updateNotification("Command sent • returning to wake standby in 30 seconds")
+                tts?.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "nd_voice_answer")
+                val task = Runnable {
+                    cooldown = false
+                    startWakeListening()
+                }
+                cooldownTimer = task
+                main.postDelayed(task, 30_000)
+            }
+        }.start()
+    }
+
+    private fun mergeTranscript(base: String, next: String): String {
+        val clean = next.trim()
+        if (clean.isEmpty()) return base
+        if (base.isBlank()) return clean
+        if (base.equals(clean, ignoreCase = true) || base.endsWith(clean, ignoreCase = true)) return base
+        return "$base $clean"
+    }
+
+    private fun scheduleRestart(delay: Long) {
+        if (restarting || cooldown) return
+        restarting = true
+        main.postDelayed({
+            restarting = false
+            try { recognizer?.cancel() } catch (_: Throwable) {}
+            if (commandMode) updateNotification("ND is listening for your command • 4-second silence sends it")
+            startWakeListening()
+        }, delay)
+    }
+
+    private fun updateNotification(message: String) {
+        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(message))
+    }
+
+    private fun notification(message: String): Notification {
+        val launch = Intent(this, MainActivity::class.java)
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0)
+        val pending = PendingIntent.getActivity(this, 0, launch, flags)
+        return if (Build.VERSION.SDK_INT >= 26) {
+            Notification.Builder(this, CHANNEL_ID).setSmallIcon(android.R.drawable.ic_btn_speak_now)
+                .setContentTitle("ND • Background Voice").setContentText(message)
+                .setContentIntent(pending).setOngoing(true).setOnlyAlertOnce(true).build()
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this).setSmallIcon(android.R.drawable.ic_btn_speak_now)
+                .setContentTitle("ND • Background Voice").setContentText(message)
+                .setContentIntent(pending).setOngoing(true).setOnlyAlertOnce(true).build()
+        }
+    }
+
+    private fun createChannel() {
+        if (Build.VERSION.SDK_INT >= 26) {
+            val channel = NotificationChannel(CHANNEL_ID, "ND Background Voice", NotificationManager.IMPORTANCE_LOW)
+            channel.description = "Persistent notification for wake-word standby and voice commands"
+            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        }
+    }
+
+    override fun onDestroy() {
+        silenceTimer?.let { main.removeCallbacks(it) }
+        cooldownTimer?.let { main.removeCallbacks(it) }
+        try { recognizer?.destroy() } catch (_: Throwable) {}
+        recognizer = null
+        try { tts?.stop(); tts?.shutdown() } catch (_: Throwable) {}
+        tts = null
+        super.onDestroy()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    companion object {
+        const val TAG = "ND_BACKGROUND_VOICE"
+        const val PREFS = "nd_background_voice"
+        const val KEY_ENABLED = "enabled"
+        const val CHANNEL_ID = "nd_background_voice"
+        const val NOTIFICATION_ID = 7412
+        const val ACTION_START = "com.portableai.nd.BACKGROUND_VOICE_START"
+        const val ACTION_STOP = "com.portableai.nd.BACKGROUND_VOICE_STOP"
+    }
+}
