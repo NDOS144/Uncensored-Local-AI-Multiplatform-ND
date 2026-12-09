@@ -6,26 +6,23 @@ import android.content.Intent
 import android.os.Build
 import android.util.Log
 
-/** Restores the last selected local GGUF model after Android completes boot. */
+/** Restores ND's opt-in resident model and background voice after boot where Android permits. */
 class NdBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         if (intent?.action != Intent.ACTION_BOOT_COMPLETED) return
-        val prefs = context.getSharedPreferences(NdResidentAiService.PREFS, Context.MODE_PRIVATE)
-        val path = prefs.getString(NdResidentAiService.KEY_MODEL_PATH, null)
-        if (path.isNullOrBlank()) {
-            Log.i("ND_RESIDENT_AI", "No saved model path; skipping boot restore")
-            return
-        }
-        val serviceIntent = Intent(context, NdResidentAiService::class.java)
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(serviceIntent)
-            else context.startService(serviceIntent)
-        } catch (t: Throwable) {
-            Log.e("ND_RESIDENT_AI", "Could not start resident AI service after boot", t)
-        }
-    }
 
-        // Wake/voice service is opt-in and independent from the local model resident service.
+        val modelPrefs = context.getSharedPreferences(NdResidentAiService.PREFS, Context.MODE_PRIVATE)
+        val modelPath = modelPrefs.getString(NdResidentAiService.KEY_MODEL_PATH, null)
+        if (!modelPath.isNullOrBlank()) {
+            try {
+                val residentIntent = Intent(context, NdResidentAiService::class.java)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(residentIntent)
+                else context.startService(residentIntent)
+            } catch (t: Throwable) {
+                Log.e("ND_RESIDENT_AI", "Could not start resident AI service after boot", t)
+            }
+        }
+
         val voicePrefs = context.getSharedPreferences(NdWakeVoiceService.PREFS, Context.MODE_PRIVATE)
         if (voicePrefs.getBoolean(NdWakeVoiceService.KEY_ENABLED, false)) {
             try {
@@ -35,7 +32,8 @@ class NdBootReceiver : BroadcastReceiver() {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(voiceIntent)
                 else context.startService(voiceIntent)
             } catch (t: Throwable) {
-                Log.e("ND_BACKGROUND_VOICE", "Boot restore blocked by Android background microphone restrictions; user may need to start it from ND", t)
+                // Android 14+ restricts starting microphone foreground services directly at boot.
+                Log.e("ND_BACKGROUND_VOICE", "Boot restore blocked by Android microphone FGS restrictions; start ND once after boot", t)
             }
         }
     }
