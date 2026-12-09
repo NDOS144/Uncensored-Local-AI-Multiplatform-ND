@@ -40,6 +40,26 @@ jobs:
           git -C llama.cpp checkout FETCH_HEAD
           git -C llama.cpp rev-parse HEAD
 
+      - name: Generate Sherpa BPE keywords for ND wake phrase and aliases
+        run: |
+          python3 -m pip install --disable-pip-version-check sherpa-onnx
+          mkdir -p /tmp/nd-kws
+          curl -fL --retry 3 --retry-delay 2 "https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01.tar.bz2" -o /tmp/nd-kws/model.tar.bz2
+          tar -xjf /tmp/nd-kws/model.tar.bz2 -C /tmp/nd-kws
+          MODEL_DIR="$(find /tmp/nd-kws -type f -name bpe.model -printf '%h\\n' | head -n 1)"
+          test -n "$MODEL_DIR"
+          test -f "$MODEL_DIR/tokens.txt"
+          cat > /tmp/nd-kws/raw_keywords.txt <<'EOF'
+          HEY ND @HEY_ND
+          HEY ANDY @HEY_ANDY
+          HEY AND THE @HEY_AND_THE
+          HEY INDEED @HEY_INDEED
+          HEY N D @HEY_N_D
+          EOF
+          sherpa-onnx-cli text2token --tokens "$MODEL_DIR/tokens.txt" --tokens-type bpe --bpe-model "$MODEL_DIR/bpe.model" /tmp/nd-kws/raw_keywords.txt assets/nd_wake_keywords.txt
+          test -s assets/nd_wake_keywords.txt
+          cat assets/nd_wake_keywords.txt
+
       - name: Get dependencies
         run: flutter pub get
 
