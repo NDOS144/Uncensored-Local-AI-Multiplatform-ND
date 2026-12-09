@@ -32,6 +32,15 @@ class IgboMarketDayService {
     final marketQuestion = RegExp(
       r'\b(market day|igbo calendar|igbo day|marketday|market days|eke|orie|afo|nkwo)\b',
     ).hasMatch(q);
+    final timeQuestion = RegExp(
+      r'\\b(what time is it|what is the time|current time|time now|tell me the time)\\b',
+    ).hasMatch(q);
+    if (timeQuestion) {
+      final now = DateTime.now();
+      final hour = now.hour.toString().padLeft(2, '0');
+      final minute = now.minute.toString().padLeft(2, '0');
+      return 'The time on your phone is $hour:$minute.';
+    }
     final dateQuestion = RegExp(
       r'\b(date|weekday|what day|which day|day of the week|today|tomorrow|yesterday|'
       r'next week|next month|in \d+ days?|in \d+ weeks?|after \d+ days?|'
