@@ -27,5 +27,5 @@ void ndWakeBackgroundMain() {
     }
   });
   // Android foreground service owns this Flutter engine and its lifetime.
-  channel.invokeMethod<void>('startSherpa');
+  // It calls startSherpa through this channel after the engine is ready.
 }
