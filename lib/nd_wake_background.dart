@@ -20,6 +20,11 @@ void ndWakeBackgroundMain() {
     }
   }
 
+  // Forward every status change immediately, including model download,
+  // extraction, microphone permission, and detector startup progress.
+  wake.status.addListener(() => unawaited(reportStatus()));
+  wake.isListening.addListener(() => unawaited(reportStatus()));
+
   wake.onWakeDetected = () {
     channel.invokeMethod<void>('wakeDetected');
   };
@@ -45,7 +50,6 @@ void ndWakeBackgroundMain() {
     }
   });
 
-  // Signal Android only after the Dart channel handler is installed. This
-  // replaces a fixed startup delay that could call startSherpa too early.
+  // Signal Android only after the Dart channel handler is installed.
   unawaited(channel.invokeMethod<void>('sherpaBackgroundReady'));
 }
