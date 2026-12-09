@@ -49,4 +49,4 @@ hooks:
 flutter:
   uses-material-design: true
   assets:
-    - assets/models_catalog.json
+    - assets/models_catalog.json\n    - assets/nd_wake_keywords.txt
