@@ -42,8 +42,6 @@ class NdWakeVoiceService : Service() {
                 tts?.language = Locale("en", "NG")
             } else Log.w(TAG, "TTS initialization status=$status")
         }
-        createRecognizer()
-        startWakeListening()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -53,6 +51,8 @@ class NdWakeVoiceService : Service() {
             return START_NOT_STICKY
         }
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_ENABLED, true).apply()
+        if (recognizer == null) createRecognizer()
+        startWakeListening()
         return START_STICKY
     }
 
