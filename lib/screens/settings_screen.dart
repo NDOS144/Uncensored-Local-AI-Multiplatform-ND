@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:ffi';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
@@ -655,6 +656,62 @@ class _SettingsBody extends StatelessWidget {
           fontSize: 12,
           fontWeight: FontWeight.w600,
         ),
+      ),
+    );
+  }
+}
+
+class _RuntimeInfoCard extends StatelessWidget {
+  const _RuntimeInfoCard();
+
+  String get _platform {
+    if (Platform.isAndroid) return 'Android';
+    if (Platform.isIOS) return 'iOS';
+    if (Platform.isWindows) return 'Windows';
+    if (Platform.isLinux) return 'Linux';
+    if (Platform.isMacOS) return 'macOS';
+    return Platform.operatingSystem;
+  }
+
+  String get _architecture {
+    final abi = Abi.current().toString().replaceFirst('Abi.', '');
+    switch (abi) {
+      case 'androidArm':
+      case 'arm':
+        return 'ARM 32-bit';
+      case 'androidArm64':
+      case 'arm64':
+        return 'ARM 64-bit';
+      case 'androidX64':
+      case 'x64':
+        return 'x86 64-bit';
+      case 'androidIA32':
+      case 'ia32':
+        return 'x86 32-bit';
+      default:
+        return abi;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = <(String, String, IconData)>[
+      ('Platform', _platform, Icons.phone_android_rounded),
+      ('Runtime ABI', _architecture, Icons.memory_rounded),
+      ('Processor cores', Platform.numberOfProcessors.toString(), Icons.developer_board_rounded),
+    ];
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Column(
+        children: rows.map((row) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Row(children: [
+            Icon(row.$3, size: 19, color: context.textM),
+            const SizedBox(width: 12),
+            Expanded(child: Text(row.$1, style: TextStyle(color: context.textD, fontSize: 13))),
+            Text(row.$2, style: TextStyle(color: context.text, fontSize: 13, fontWeight: FontWeight.w600)),
+          ]),
+        )).toList(),
       ),
     );
   }
