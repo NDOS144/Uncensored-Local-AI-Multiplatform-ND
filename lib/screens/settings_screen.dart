@@ -85,6 +85,15 @@ class _SettingsBody extends StatelessWidget {
           child: ListView(
             padding: const EdgeInsets.all(20),
             children: [
+              // ── Runtime Platform & Architecture ───────────────
+              _sectionHeader(context, 'Runtime & Architecture'),
+              const SizedBox(height: 12),
+              _card(
+                context,
+                child: _RuntimeInfoCard(),
+              ),
+              const SizedBox(height: 28),
+
               // ── Appearance ────────────────────────────────
               _sectionHeader(context, 'Appearance'),
               const SizedBox(height: 12),
