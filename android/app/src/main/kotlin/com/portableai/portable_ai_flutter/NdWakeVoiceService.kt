@@ -10,6 +10,10 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.embedding.engine.dart.DartExecutor
+import io.flutter.embedding.engine.loader.FlutterLoader
+import io.flutter.plugin.common.MethodChannel
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -24,6 +28,8 @@ import java.util.Locale
  */
 class NdWakeVoiceService : Service() {
     private val main = Handler(Looper.getMainLooper())
+    private var wakeEngine: FlutterEngine? = null
+    private var sherpaChannel: MethodChannel? = null
     private var recognizer: SpeechRecognizer? = null
     private var tts: TextToSpeech? = null
     private var commandMode = false
@@ -51,9 +57,61 @@ class NdWakeVoiceService : Service() {
             return START_NOT_STICKY
         }
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_ENABLED, true).apply()
-        if (recognizer == null) createRecognizer()
-        startWakeListening()
+        startSherpaBackgroundEngine()
         return START_STICKY
+    }
+
+    private fun startSherpaBackgroundEngine() {
+        if (wakeEngine != null) {
+            sherpaChannel?.invokeMethod("resumeSherpa", null)
+            return
+        }
+        try {
+            val loader = FlutterLoader()
+            loader.startInitialization(applicationContext)
+            loader.ensureInitializationComplete(applicationContext, null)
+            val engine = FlutterEngine(applicationContext)
+            GeneratedPluginRegistrant.registerWith(engine)
+            val channel = MethodChannel(engine.dartExecutor.binaryMessenger, "nd_sherpa_background")
+            channel.setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "wakeDetected" -> {
+                        main.post { enterCommandMode() }
+                        result.success(true)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+            wakeEngine = engine
+            sherpaChannel = channel
+            engine.dartExecutor.executeDartEntrypoint(
+                DartExecutor.DartEntrypoint(
+                    loader.findAppBundlePath(),
+                    "lib/nd_wake_background.dart",
+                    "ndWakeBackgroundMain"
+                )
+            )
+            updateNotification("Starting Sherpa-ONNX offline wake detector…")
+            main.postDelayed({
+                if (wakeEngine != null && !commandMode) {
+                    channel.invokeMethod("startSherpa", null)
+                    updateNotification("Sherpa offline standby • say “Hey ND”")
+                }
+            }, 1200)
+        } catch (t: Throwable) {
+            Log.e(TAG, "Could not start background Sherpa Flutter engine", t)
+            updateNotification("Sherpa wake engine failed • open ND to retry")
+        }
+    }
+
+    private fun resumeSherpa() {
+        commandMode = false
+        if (wakeEngine == null) {
+            startSherpaBackgroundEngine()
+        } else {
+            updateNotification("Returning to Sherpa offline wake standby")
+            sherpaChannel?.invokeMethod("resumeSherpa", null)
+        }
     }
 
     private fun createRecognizer() {
@@ -88,8 +146,6 @@ class NdWakeVoiceService : Service() {
                     commandText = mergeTranscript(commandText, text)
                     resetSilenceTimer()
                     updateNotification("ND is capturing your command…")
-                } else if (!commandMode && isWakePhrase(text)) {
-                    enterCommandMode()
                 }
             }
             override fun onEvent(eventType: Int, params: android.os.Bundle?) {}
@@ -106,23 +162,20 @@ class NdWakeVoiceService : Service() {
         putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
     }
 
-    private fun startWakeListening() {
-        if (cooldown) return
+    private fun startCommandListening() {
+        if (cooldown || !commandMode) return
         try {
+            if (recognizer == null) createRecognizer()
             recognizer?.startListening(recognizerIntent())
-            updateNotification(if (commandMode) "ND is listening for your command • 4-second silence sends it" else "Background standby • say “Hey ND”")
+            updateNotification("Wake detected • listening for command; 4-second silence sends it")
         } catch (t: Throwable) {
-            Log.e(TAG, "Could not start wake listening", t)
+            Log.e(TAG, "Could not start command listening", t)
             scheduleRestart(1500)
         }
     }
 
     private fun handleRecognized(text: String) {
         if (text.isBlank()) return
-        if (!commandMode && isWakePhrase(text)) {
-            enterCommandMode()
-            return
-        }
         if (commandMode) {
             commandText = mergeTranscript(commandText, text)
             resetSilenceTimer()
@@ -146,7 +199,7 @@ class NdWakeVoiceService : Service() {
         try { recognizer?.cancel() } catch (_: Throwable) {}
         updateNotification("Wake phrase detected • waiting for your command")
         tts?.speak("I am here sir, how can I help?", TextToSpeech.QUEUE_FLUSH, null, "nd_wake_greeting")
-        scheduleRestart(1800)
+        main.postDelayed({ startCommandListening() }, 1800)
     }
 
     private fun resetSilenceTimer() {
@@ -160,7 +213,7 @@ class NdWakeVoiceService : Service() {
         if (!commandMode || commandText.isBlank()) {
             commandMode = false
             commandText = ""
-            startWakeListening()
+            resumeSherpa()
             return
         }
         val prompt = commandText.trim()
@@ -198,7 +251,7 @@ class NdWakeVoiceService : Service() {
                 tts?.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "nd_voice_answer")
                 val task = Runnable {
                     cooldown = false
-                    startWakeListening()
+                    resumeSherpa()
                 }
                 cooldownTimer = task
                 main.postDelayed(task, 30_000)
@@ -222,8 +275,7 @@ class NdWakeVoiceService : Service() {
         main.postDelayed({
             restarting = false
             try { recognizer?.cancel() } catch (_: Throwable) {}
-            if (commandMode) updateNotification("ND is listening for your command • 4-second silence sends it")
-            startWakeListening()
+            if (commandMode) startCommandListening()
         }, delay)
     }
 
