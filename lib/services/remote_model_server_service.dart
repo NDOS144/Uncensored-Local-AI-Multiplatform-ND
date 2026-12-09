@@ -31,30 +31,31 @@ class RemoteModelServerService {
     if (baseUrl.isEmpty || model.isEmpty) {
       throw StateError('Configure a remote server URL and model name in Settings.');
     }
-    final response = await http.post(
-      Uri.parse('$baseUrl/chat/completions'),
-      headers: _headers,
-      body: jsonEncode({
-        'model': model,
-        'messages': messages.map((m) => {'role': m['role'], 'content': m['content']}).toList(),
-        'stream': true,
-        'max_tokens': maxTokens,
-      }),
-    ).timeout(const Duration(seconds: 30));
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw Exception('Remote model returned HTTP ${response.statusCode}: ${response.body}');
-    }
-    final stream = response.bodyBytes;
-    final text = utf8.decode(stream);
-    for (final line in const LineSplitter().convert(text)) {
-      if (!line.startsWith('data:')) continue;
-      final data = line.substring(5).trim();
-      if (data == '[DONE]') break;
-      try {
-        final json = jsonDecode(data);
-        final content = json['choices']?[0]?['delta']?['content'];
-        if (content is String && content.isNotEmpty) yield content;
-      } catch (_) {}
-    }
+    final client = http.Client();
+    try {
+      final request = http.Request('POST', Uri.parse('$baseUrl/chat/completions'))
+        ..headers.addAll(_headers)
+        ..body = jsonEncode({
+          'model': model,
+          'messages': messages.map((m) => {'role': m['role'], 'content': m['content']}).toList(),
+          'stream': true,
+          'max_tokens': maxTokens,
+        });
+      final streamed = await client.send(request).timeout(const Duration(seconds: 30));
+      if (streamed.statusCode < 200 || streamed.statusCode >= 300) {
+        final errorBody = await streamed.stream.bytesToString();
+        throw Exception('Remote model returned HTTP ${streamed.statusCode}: $errorBody');
+      }
+      await for (final line in streamed.stream.transform(utf8.decoder).transform(const LineSplitter())) {
+        if (!line.startsWith('data:')) continue;
+        final data = line.substring(5).trim();
+        if (data == '[DONE]') break;
+        try {
+          final json = jsonDecode(data);
+          final content = json['choices']?[0]?['delta']?['content'];
+          if (content is String && content.isNotEmpty) yield content;
+        } catch (_) {}
+      }
+    } finally { client.close(); }
   }
 }
