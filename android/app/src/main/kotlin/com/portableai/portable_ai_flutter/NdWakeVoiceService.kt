@@ -63,6 +63,8 @@ class NdWakeVoiceService : Service() {
                     override fun onDone(utteranceId: String?) {
                         if (utteranceId == "nd_voice_answer") {
                             main.post {
+                                cooldownTimer?.let { main.removeCallbacks(it) }
+                                cooldownTimer = null
                                 cooldown = false
                                 resumeSherpa()
                             }
@@ -72,6 +74,8 @@ class NdWakeVoiceService : Service() {
                     override fun onError(utteranceId: String?) {
                         if (utteranceId == "nd_voice_answer") {
                             main.postDelayed({
+                                cooldownTimer?.let { main.removeCallbacks(it) }
+                                cooldownTimer = null
                                 cooldown = false
                                 resumeSherpa()
                             }, 1500)
