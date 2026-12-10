@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import io.flutter.FlutterInjector
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.dart.DartExecutor
 import io.flutter.embedding.engine.loader.FlutterLoader
@@ -104,13 +105,16 @@ class NdWakeVoiceService : Service() {
             return
         }
         try {
-            val loader = FlutterLoader()
-            recordWakeDiagnostic("FlutterLoader initialization starting")
+            // Reuse Flutter's process-wide loader. A second standalone loader can
+            // disagree with the loader already initialized by the foreground engine.
+            val loader = FlutterInjector.instance().flutterLoader()
+            recordWakeDiagnostic("Shared FlutterLoader initialization starting")
             loader.startInitialization(applicationContext)
             loader.ensureInitializationComplete(applicationContext, null)
-            recordWakeDiagnostic("FlutterLoader initialization complete; creating FlutterEngine")
-            val engine = FlutterEngine(applicationContext)
-            recordWakeDiagnostic("FlutterEngine created; registering generated plugins")
+            recordWakeDiagnostic("Shared FlutterLoader ready; creating isolated FlutterEngine")
+            // Disable automatic registration so GeneratedPluginRegistrant runs exactly once.
+            val engine = FlutterEngine(applicationContext, null, false)
+            recordWakeDiagnostic("FlutterEngine created; registering generated plugins once")
             GeneratedPluginRegistrant.registerWith(engine)
             recordWakeDiagnostic("Generated plugins registered; creating background channel")
             val channel = MethodChannel(engine.dartExecutor.binaryMessenger, "nd_sherpa_background")
