@@ -4,12 +4,12 @@ import 'package:flutter/services.dart';
 import 'services/nd_wake_word_service.dart';
 
 @pragma('vm:entry-point')
-void ndWakeBackgroundMain() {
+void ndWakeBackgroundMain() async {
   WidgetsFlutterBinding.ensureInitialized();
   const channel = MethodChannel('nd_sherpa_background');
-  unawaited(channel.invokeMethod<void>('backgroundDartBooted'));
   try {
-    _configureNdWakeBackground(channel);
+    await channel.invokeMethod<void>('backgroundDartBooted');
+    await _configureNdWakeBackground(channel);
   } catch (error, stack) {
     unawaited(channel.invokeMethod<void>(
       'backgroundDartError',
@@ -18,7 +18,7 @@ void ndWakeBackgroundMain() {
   }
 }
 
-void _configureNdWakeBackground(MethodChannel channel) {
+Future<void> _configureNdWakeBackground(MethodChannel channel) async {
   final wake = NdWakeWordService.instance;
 
   Future<void> reportStatus() async {
@@ -63,5 +63,5 @@ void _configureNdWakeBackground(MethodChannel channel) {
   });
 
   // Signal Android only after the Dart channel handler is installed.
-  unawaited(channel.invokeMethod<void>('sherpaBackgroundReady'));
+  await channel.invokeMethod<void>('sherpaBackgroundReady');
 }
