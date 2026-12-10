@@ -50,8 +50,8 @@ jobs:
           test -n "$MODEL_DIR"
           test -f "$MODEL_DIR/tokens.txt"
           cat > /tmp/nd-kws/raw_keywords.txt <<'EOF'
-          HEY ND @HEY_ND
           HEY ANDY @HEY_ANDY
+          HEY ND @HEY_ND
           HEY AND THE @HEY_AND_THE
           HEY INDEED @HEY_INDEED
           HEY N D @HEY_N_D
