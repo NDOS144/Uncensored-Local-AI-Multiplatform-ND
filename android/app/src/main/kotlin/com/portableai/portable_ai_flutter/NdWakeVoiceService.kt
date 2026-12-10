@@ -37,6 +37,7 @@ class NdWakeVoiceService : Service() {
     private var commandText = ""
     private var restarting = false
     private var cooldown = false
+    private var backgroundDartReady = false
     private var silenceTimer: Runnable? = null
     private var cooldownTimer: Runnable? = null
 
@@ -82,6 +83,7 @@ class NdWakeVoiceService : Service() {
                         result.success(true)
                     }
                     "sherpaBackgroundReady" -> {
+                        backgroundDartReady = true
                         Log.i(TAG, "Background Sherpa Dart channel is ready; starting detector")
                         main.post {
                             if (!commandMode) {
@@ -108,6 +110,7 @@ class NdWakeVoiceService : Service() {
             }
             wakeEngine = engine
             sherpaChannel = channel
+            backgroundDartReady = false
             engine.dartExecutor.executeDartEntrypoint(
                 DartExecutor.DartEntrypoint(
                     loader.findAppBundlePath(),
@@ -116,6 +119,15 @@ class NdWakeVoiceService : Service() {
                 )
             )
             updateNotification("Initializing Sherpa offline wake detector…")
+            // If the Dart isolate crashes before installing its channel handler,
+            // surface that handshake failure instead of leaving a false "initializing"
+            // notification forever. This does not claim the detector is listening.
+            main.postDelayed({
+                if (wakeEngine === engine && !backgroundDartReady && !commandMode) {
+                    Log.e(TAG, "Wake startup timeout: background Dart isolate did not signal sherpaBackgroundReady within 20 seconds")
+                    updateNotification("Wake startup stalled • Dart handshake missing; open ND App Log")
+                }
+            }, 20_000)
             // Dart calls sherpaBackgroundReady once its method handler is installed.
         } catch (t: Throwable) {
             Log.e(TAG, "Could not start background Sherpa Flutter engine", t)
