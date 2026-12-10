@@ -19,6 +19,7 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.util.Log
 import java.util.Locale
 
@@ -57,6 +58,26 @@ class NdWakeVoiceService : Service() {
         tts = TextToSpeech(applicationContext) { status ->
             if (status == TextToSpeech.SUCCESS) {
                 tts?.language = Locale("en", "NG")
+                tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) {}
+                    override fun onDone(utteranceId: String?) {
+                        if (utteranceId == "nd_voice_answer") {
+                            main.post {
+                                cooldown = false
+                                resumeSherpa()
+                            }
+                        }
+                    }
+                    @Deprecated("Deprecated in Android API")
+                    override fun onError(utteranceId: String?) {
+                        if (utteranceId == "nd_voice_answer") {
+                            main.postDelayed({
+                                cooldown = false
+                                resumeSherpa()
+                            }, 1500)
+                        }
+                    }
+                })
             } else Log.w(TAG, "TTS initialization status=$status")
         }
     }
@@ -245,8 +266,8 @@ class NdWakeVoiceService : Service() {
             .replace(Regex("[^a-z0-9 ]"), " ")
             .replace(Regex("\\s+"), " ").trim()
         return listOf(
-            "hey nd", "hey n d", "hey and the", "hey indeed",
-            "hey andy", "nd are you there"
+            "hey andy", "hey nd", "hey n d", "hey and the", "hey indeed",
+            "nd are you there"
         ).any { normalized.contains(it) }
     }
 
@@ -305,14 +326,21 @@ class NdWakeVoiceService : Service() {
                 answer = "Sorry sir, I could not process that command in the background."
             }
             main.post {
-                updateNotification("Command sent • returning to wake standby in 30 seconds")
-                tts?.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "nd_voice_answer")
+                updateNotification("Command answered • returning to Hey Andy standby after speech")
+                val spoken = tts?.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "nd_voice_answer")
+                if (spoken != TextToSpeech.SUCCESS) {
+                    main.postDelayed({
+                        cooldown = false
+                        resumeSherpa()
+                    }, 1500)
+                }
+                // Safety fallback in case Android TTS never delivers its completion callback.
                 val task = Runnable {
                     cooldown = false
                     resumeSherpa()
                 }
                 cooldownTimer = task
-                main.postDelayed(task, 30_000)
+                main.postDelayed(task, 60_000)
             }
         }.start()
     }
