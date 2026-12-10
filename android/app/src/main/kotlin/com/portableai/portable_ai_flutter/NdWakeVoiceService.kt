@@ -114,7 +114,7 @@ class NdWakeVoiceService : Service() {
             engine.dartExecutor.executeDartEntrypoint(
                 DartExecutor.DartEntrypoint(
                     loader.findAppBundlePath(),
-                    "lib/nd_wake_background.dart",
+                    "package:portable_ai_flutter/nd_wake_background.dart",
                     "ndWakeBackgroundMain"
                 )
             )
