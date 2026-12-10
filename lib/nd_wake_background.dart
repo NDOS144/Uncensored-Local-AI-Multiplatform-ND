@@ -7,6 +7,18 @@ import 'services/nd_wake_word_service.dart';
 void ndWakeBackgroundMain() {
   WidgetsFlutterBinding.ensureInitialized();
   const channel = MethodChannel('nd_sherpa_background');
+  unawaited(channel.invokeMethod<void>('backgroundDartBooted'));
+  try {
+    _configureNdWakeBackground(channel);
+  } catch (error, stack) {
+    unawaited(channel.invokeMethod<void>(
+      'backgroundDartError',
+      <String, Object>{'detail': '$error\n$stack'},
+    ));
+  }
+}
+
+void _configureNdWakeBackground(MethodChannel channel) {
   final wake = NdWakeWordService.instance;
 
   Future<void> reportStatus() async {
