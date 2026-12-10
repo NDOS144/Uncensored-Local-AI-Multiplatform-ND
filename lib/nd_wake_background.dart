@@ -5,17 +5,24 @@ import 'package:flutter/services.dart';
 import 'services/nd_wake_word_service.dart';
 
 @pragma('vm:entry-point')
-void ndWakeBackgroundMain() async {
-  WidgetsFlutterBinding.ensureInitialized();
+Future<void> ndWakeBackgroundMain() async {
   const channel = MethodChannel('nd_sherpa_background');
   try {
+    WidgetsFlutterBinding.ensureInitialized();
+    // A secondary Flutter engine needs its Dart-side plugins registered.
+    DartPluginRegistrant.ensureInitialized();
     await channel.invokeMethod<void>('backgroundDartBooted');
     await _configureNdWakeBackground(channel);
   } catch (error, stack) {
-    unawaited(channel.invokeMethod<void>(
-      'backgroundDartError',
-      <String, Object>{'detail': '$error\n$stack'},
-    ));
+    debugPrint('ND wake background entrypoint failed: $error\\n$stack');
+    try {
+      await channel.invokeMethod<void>(
+        'backgroundDartError',
+        <String, Object>{'detail': '$error\\n$stack'},
+      );
+    } catch (reportError) {
+      debugPrint('ND wake error could not reach Android: $reportError');
+    }
   }
 }
 
