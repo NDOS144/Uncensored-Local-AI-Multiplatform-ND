@@ -57,7 +57,7 @@ class LogsScreen extends StatelessWidget {
                         if (raw.trim().isEmpty) {
                           logService.warn('No native wake diagnostics have been recorded yet.', source: 'Wake');
                         } else {
-                          for (final line in raw.split('\\n').where((e) => e.trim().isNotEmpty)) {
+                          for (final line in raw.split('\n').where((e) => e.trim().isNotEmpty)) {
                             logService.info(line, source: 'Wake');
                           }
                           logService.info('Imported native wake startup diagnostics.', source: 'Wake');
