@@ -23,6 +23,10 @@ class MainActivity : FlutterActivity() {
                 try {
                     val serviceIntent = android.content.Intent(this, NdWakeVoiceService::class.java)
                     when (call.method) {
+                        "getWakeDiagnostics" -> result.success(
+                            getSharedPreferences(NdWakeVoiceService.PREFS, MODE_PRIVATE)
+                                .getString(NdWakeVoiceService.KEY_DIAGNOSTICS, "").orEmpty()
+                        )
                         "start" -> {
                             serviceIntent.action = NdWakeVoiceService.ACTION_START
                             if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(serviceIntent)
