@@ -46,6 +46,29 @@ class LogsScreen extends StatelessWidget {
                     ),
                   ),
                   const Spacer(),
+                  // Import native background wake startup diagnostics.
+                  IconButton(
+                    icon: Icon(Icons.bug_report_outlined, size: 20, color: context.textM),
+                    tooltip: 'Import wake diagnostics',
+                    onPressed: () async {
+                      try {
+                        const channel = MethodChannel('nd_background_voice');
+                        final raw = await channel.invokeMethod<String>('getWakeDiagnostics') ?? '';
+                        if (raw.trim().isEmpty) {
+                          logService.warn('No native wake diagnostics have been recorded yet.', source: 'Wake');
+                        } else {
+                          for (final line in raw.split('\\n').where((e) => e.trim().isNotEmpty)) {
+                            logService.info(line, source: 'Wake');
+                          }
+                          logService.info('Imported native wake startup diagnostics.', source: 'Wake');
+                        }
+                        Get.snackbar('Wake diagnostics imported', 'Scroll to the newest entries and copy the logs.', snackPosition: SnackPosition.BOTTOM);
+                      } catch (error) {
+                        logService.error('Could not import native wake diagnostics: $error', source: 'Wake');
+                        Get.snackbar('Import failed', '$error', snackPosition: SnackPosition.BOTTOM);
+                      }
+                    },
+                  ),
                   // Copy all logs
                   IconButton(
                     icon: Icon(Icons.copy_rounded, size: 20, color: context.textM),
