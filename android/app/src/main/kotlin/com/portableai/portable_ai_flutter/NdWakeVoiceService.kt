@@ -41,8 +41,17 @@ class NdWakeVoiceService : Service() {
     private var silenceTimer: Runnable? = null
     private var cooldownTimer: Runnable? = null
 
+    private fun recordWakeDiagnostic(message: String) {
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        val old = prefs.getString(KEY_DIAGNOSTICS, "").orEmpty()
+        val line = "${System.currentTimeMillis()}: $message"
+        prefs.edit().putString(KEY_DIAGNOSTICS, (old + line + "\n").takeLast(8000)).apply()
+        Log.i(TAG, message)
+    }
+
     override fun onCreate() {
         super.onCreate()
+        recordWakeDiagnostic("Service onCreate")
         createChannel()
         startForeground(NOTIFICATION_ID, notification("Wake phrase standby • listening in background"))
         tts = TextToSpeech(applicationContext) { status ->
@@ -59,6 +68,7 @@ class NdWakeVoiceService : Service() {
             return START_NOT_STICKY
         }
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_ENABLED, true).apply()
+        recordWakeDiagnostic("Service onStartCommand; action=${intent?.action}")
         startSherpaBackgroundEngine()
         return START_STICKY
     }
@@ -70,10 +80,14 @@ class NdWakeVoiceService : Service() {
         }
         try {
             val loader = FlutterLoader()
+            recordWakeDiagnostic("FlutterLoader initialization starting")
             loader.startInitialization(applicationContext)
             loader.ensureInitializationComplete(applicationContext, null)
+            recordWakeDiagnostic("FlutterLoader initialization complete; creating FlutterEngine")
             val engine = FlutterEngine(applicationContext)
+            recordWakeDiagnostic("FlutterEngine created; registering generated plugins")
             GeneratedPluginRegistrant.registerWith(engine)
+            recordWakeDiagnostic("Generated plugins registered; creating background channel")
             val channel = MethodChannel(engine.dartExecutor.binaryMessenger, "nd_sherpa_background")
             channel.setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -82,8 +96,20 @@ class NdWakeVoiceService : Service() {
                         main.post { enterCommandMode() }
                         result.success(true)
                     }
+                    "backgroundDartBooted" -> {
+                        recordWakeDiagnostic("Dart entrypoint reached; setting up wake service")
+                        updateNotification("ND wake Dart started • preparing detector")
+                        result.success(true)
+                    }
+                    "backgroundDartError" -> {
+                        val detail = call.argument<String>("detail") ?: "No Dart error details"
+                        recordWakeDiagnostic("DART ENTRYPOINT ERROR: $detail")
+                        updateNotification("Wake Dart error • open ND App Logs")
+                        result.success(true)
+                    }
                     "sherpaBackgroundReady" -> {
                         backgroundDartReady = true
+                        recordWakeDiagnostic("Dart handshake received; requesting Sherpa start")
                         Log.i(TAG, "Background Sherpa Dart channel is ready; starting detector")
                         main.post {
                             if (!commandMode) {
@@ -111,6 +137,7 @@ class NdWakeVoiceService : Service() {
             wakeEngine = engine
             sherpaChannel = channel
             backgroundDartReady = false
+            recordWakeDiagnostic("Executing Dart entrypoint package:portable_ai_flutter/nd_wake_background.dart#ndWakeBackgroundMain")
             engine.dartExecutor.executeDartEntrypoint(
                 DartExecutor.DartEntrypoint(
                     loader.findAppBundlePath(),
@@ -124,13 +151,13 @@ class NdWakeVoiceService : Service() {
             // notification forever. This does not claim the detector is listening.
             main.postDelayed({
                 if (wakeEngine === engine && !backgroundDartReady && !commandMode) {
-                    Log.e(TAG, "Wake startup timeout: background Dart isolate did not signal sherpaBackgroundReady within 20 seconds")
+                    recordWakeDiagnostic("TIMEOUT: Dart isolate did not send sherpaBackgroundReady within 20 seconds")
                     updateNotification("Wake startup stalled • Dart handshake missing; open ND App Log")
                 }
             }, 20_000)
             // Dart calls sherpaBackgroundReady once its method handler is installed.
         } catch (t: Throwable) {
-            Log.e(TAG, "Could not start background Sherpa Flutter engine", t)
+            recordWakeDiagnostic("NATIVE ENGINE START ERROR: ${Log.getStackTraceString(t)}")
             updateNotification("Sherpa wake engine failed • open ND to retry")
         }
     }
@@ -354,6 +381,7 @@ class NdWakeVoiceService : Service() {
         const val TAG = "ND_BACKGROUND_VOICE"
         const val PREFS = "nd_background_voice"
         const val KEY_ENABLED = "enabled"
+        const val KEY_DIAGNOSTICS = "wake_diagnostics"
         const val CHANNEL_ID = "nd_background_voice"
         const val NOTIFICATION_ID = 7412
         const val ACTION_START = "com.portableai.nd.BACKGROUND_VOICE_START"
