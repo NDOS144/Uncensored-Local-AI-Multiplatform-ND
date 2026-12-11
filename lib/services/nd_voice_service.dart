@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 
@@ -16,8 +17,13 @@ class NdVoiceService {
     if (!Platform.isAndroid && !Platform.isIOS) return false;
     if (_speechInitialized) return true;
     _speechInitialized = await _speech.initialize(
-      onStatus: (_) {},
-      onError: (_) {},
+      onStatus: (status) {
+        // Surface platform state for debugging rather than silently swallowing it.
+        debugPrint('ND speech recognition status: $status');
+      },
+      onError: (error) {
+        debugPrint('ND speech recognition error: ${error.errorMsg}; permanent=${error.permanent}');
+      },
     );
     return _speechInitialized;
   }
@@ -74,14 +80,21 @@ class NdVoiceService {
     await _speech.listen(
       listenFor: const Duration(seconds: 45),
       pauseFor: const Duration(seconds: 4),
-      onResult: (result) => onResult(result.recognizedWords.trim(), result.finalResult),
+      onResult: (result) {
+        final recognized = result.recognizedWords.trim();
+        debugPrint('ND speech result: chars=${recognized.length}; final=${result.finalResult}');
+        if (recognized.isNotEmpty) onResult(recognized, result.finalResult);
+      },
       listenOptions: stt.SpeechListenOptions(
-        cancelOnError: true,
+        cancelOnError: false,
         partialResults: true,
         listenMode: stt.ListenMode.dictation,
       ),
     );
-    return _speech.isListening;
+    // speech_to_text's isListening flag is updated asynchronously by Android's
+    // status callback. Returning it immediately can falsely report startup
+    // failure and make HomeScreen discard all transcript callbacks.
+    return true;
   }
 
   Future<void> stopListening() async {
