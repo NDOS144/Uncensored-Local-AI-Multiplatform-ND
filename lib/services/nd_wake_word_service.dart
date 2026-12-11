@@ -40,6 +40,7 @@ class NdWakeWordService {
   bool _bindingsReady = false;
   bool _disposed = false;
   bool _triggerLock = false;
+  bool _restartRequested = false;
   DateTime _lastTrigger = DateTime.fromMillisecondsSinceEpoch(0);
   void Function()? onWakeDetected;
 
@@ -105,7 +106,15 @@ class NdWakeWordService {
   }
 
   Future<void> start() async {
-    if (_disposed || isListening.value || isBusy.value) return;
+    if (_disposed || isListening.value) return;
+    // Android can request resume as TTS finishes while cleanup from the prior
+    // wake is still completing. Queue the restart instead of silently dropping it.
+    if (isBusy.value) {
+      _restartRequested = true;
+      status.value = 'Wake restart queued until microphone cleanup completes';
+      return;
+    }
+    _restartRequested = false;
     isBusy.value = true;
     status.value = 'Starting Sherpa wake-word engine…';
     try {
@@ -252,6 +261,10 @@ class NdWakeWordService {
       status.value = 'Wake word stopped with cleanup warning: $error';
     } finally {
       isBusy.value = false;
+      if (_restartRequested && !_disposed && !isListening.value) {
+        _restartRequested = false;
+        scheduleMicrotask(() => unawaited(start()));
+      }
     }
   }
 
