@@ -112,8 +112,17 @@ class NdWakeWordService {
       if (!Platform.isAndroid) {
         throw UnsupportedError('ND wake-word listening is currently Android-only.');
       }
-      if (!await _recorder.hasPermission()) {
-        throw StateError('Microphone permission is required for wake-word listening.');
+      // Ask the Android foreground-service host for the OS permission state.
+      // Plugin hasPermission() can report false in a secondary Flutter engine
+      // even when the app-level RECORD_AUDIO permission is already granted.
+      const permissionChannel = MethodChannel('nd_sherpa_background');
+      final nativePermission = await permissionChannel.invokeMethod<bool>(
+        'checkMicrophonePermission',
+      );
+      if (nativePermission != true) {
+        throw StateError(
+          'Android microphone permission is not granted. Open ND and allow Microphone access, then retry.',
+        );
       }
       await _ensureModelFiles();
       if (!_bindingsReady) {
