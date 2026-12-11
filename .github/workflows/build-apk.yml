@@ -60,6 +60,12 @@ jobs:
           sherpa-onnx-cli text2token --tokens "$MODEL_DIR/tokens.txt" --tokens-type bpe --bpe-model "$MODEL_DIR/bpe.model" /tmp/nd-kws/raw_keywords.txt assets/nd_wake_keywords.txt
           test -s assets/nd_wake_keywords.txt
           cat assets/nd_wake_keywords.txt
+          mkdir -p assets/nd_sherpa_kws
+          for f in encoder-epoch-12-avg-2-chunk-16-left-64.onnx decoder-epoch-12-avg-2-chunk-16-left-64.onnx joiner-epoch-12-avg-2-chunk-16-left-64.onnx tokens.txt; do
+            cp "$MODEL_DIR/$f" assets/nd_sherpa_kws/
+            test -s "assets/nd_sherpa_kws/$f"
+          done
+          ls -l assets/nd_sherpa_kws
 
       - name: Get dependencies
         run: flutter pub get
