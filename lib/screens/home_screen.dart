@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'dart:convert';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 
 import '../theme/app_colors.dart';
@@ -43,6 +45,8 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _sidebarOpen = true;
   bool _autoScrollToBottom = true;
   String? _lastRenderedChatId;
+  static const MethodChannel _backgroundVoiceChannel = MethodChannel('nd_background_voice');
+  Timer? _backgroundExchangePoll;
 
   // Mobile bottom nav index: 0=Chat, 1=Models, 2=Settings
   int _mobileTabIndex = 0;
@@ -56,6 +60,12 @@ class _HomeScreenState extends State<HomeScreen> {
     super.initState();
     _scrollController.addListener(_handleChatScroll);
     NdWakeWordService.instance.onWakeDetected = _activateWakeWord;
+    _backgroundExchangePoll = Timer.periodic(const Duration(seconds: 3), (_) {
+      _syncBackgroundVoiceExchanges();
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _syncBackgroundVoiceExchanges();
+    });
     _chatCtrl.onVoiceReplyComplete = () {
       if (mounted && !_wakeConversationActive && !_wakeCooldownActive && _chatCtrl.handsFreeVoiceMode && !_isListeningForVoice) {
         _toggleVoiceInput();
@@ -67,6 +77,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void dispose() {
     _chatCtrl.onVoiceReplyComplete = null;
     NdWakeWordService.instance.onWakeDetected = null;
+    _backgroundExchangePoll?.cancel();
     _chatCtrl.handsFreeVoiceMode = false;
     _wakeSilenceTimer?.cancel();
     _wakeCooldownTimer?.cancel();
@@ -75,6 +86,41 @@ class _HomeScreenState extends State<HomeScreen> {
     _scrollController.dispose();
     _msgController.dispose();
     super.dispose();
+  }
+
+  Future<void> _syncBackgroundVoiceExchanges() async {
+    if (!mounted) return;
+    try {
+      final raw = await _backgroundVoiceChannel.invokeMethod<String>('getPendingChatExchanges');
+      if (raw == null || raw.trim().isEmpty || raw == '[]') return;
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return;
+      var imported = 0;
+      for (final item in decoded) {
+        if (item is! Map) continue;
+        final id = item['id']?.toString() ?? '';
+        final command = item['command']?.toString() ?? '';
+        final answer = item['answer']?.toString() ?? '';
+        final timestamp = int.tryParse(item['timestamp']?.toString() ?? '') ?? DateTime.now().millisecondsSinceEpoch;
+        if (id.isEmpty || command.trim().isEmpty) continue;
+        _chatCtrl.importBackgroundVoiceExchange(
+          id: id,
+          command: command,
+          answer: answer,
+          timestamp: DateTime.fromMillisecondsSinceEpoch(timestamp),
+        );
+        imported++;
+      }
+      if (imported > 0 && mounted) {
+        if (_mobileTabIndex != 0) setState(() => _mobileTabIndex = 0);
+        _scrollToBottom(force: true);
+        Get.snackbar('ND Background Voice', '$imported completed voice exchange(s) added to chat history.', snackPosition: SnackPosition.BOTTOM);
+      }
+    } on PlatformException catch (error) {
+      debugPrint('ND background voice chat sync failed: ' + error.message.toString());
+    } catch (error) {
+      debugPrint('ND background voice chat sync error: ' + error.toString());
+    }
   }
 
   void _handleChatScroll() {
