@@ -27,6 +27,7 @@ class ChatController extends GetxController {
   void Function()? onVoiceReplyComplete;
 
   StreamSubscription<String>? _genSub;
+  final Set<String> _importedBackgroundExchangeIds = <String>{};
 
   @override
   void onInit() {
@@ -47,6 +48,27 @@ class ChatController extends GetxController {
     } catch (_) {
       return null;
     }
+  }
+
+  /// Add a completed background voice exchange to the current chat.
+  /// Idempotency is enforced by the native service's unique exchange id.
+  void importBackgroundVoiceExchange({
+    required String id,
+    required String command,
+    required String answer,
+    required DateTime timestamp,
+  }) {
+    if (id.isEmpty || command.trim().isEmpty || _importedBackgroundExchangeIds.contains(id)) return;
+    _importedBackgroundExchangeIds.add(id);
+    if (activeChat == null) newChat();
+    final chat = activeChat;
+    if (chat == null) return;
+    chat.messages.add(MessageModel(role: MessageRole.user, content: command.trim()));
+    chat.messages.add(MessageModel(role: MessageRole.assistant, content: answer.trim()));
+    chat.autoTitle();
+    chat.updatedAt = timestamp;
+    _storage.saveChat(chat);
+    chats.refresh();
   }
 
   /// Create a new chat and switch to it.
