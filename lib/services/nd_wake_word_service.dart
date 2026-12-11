@@ -203,6 +203,10 @@ class NdWakeWordService {
       isListening.value = false;
     } finally {
       isBusy.value = false;
+      if (_restartRequested && !_disposed && !isListening.value) {
+        _restartRequested = false;
+        scheduleMicrotask(() => unawaited(start()));
+      }
     }
   }
 
