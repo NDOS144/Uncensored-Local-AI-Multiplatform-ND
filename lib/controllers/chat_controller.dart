@@ -159,6 +159,33 @@ or times beyond this timestamp, explain uncertainty rather than guessing.
     final chat = activeChat;
     if (chat == null) return;
 
+    // Answer ND identity questions deterministically. Small local instruct models
+    // can ignore the system identity prompt and invent a different assistant name.
+    // Keep this short, reliable, and independent of model sampling.
+    final normalizedIdentityQuestion = text.trim().toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9 ]'), '')
+        .replaceAll(RegExp(r'\\s+'), ' ');
+    const identityQuestions = <String>{
+      'what is your name',
+      'whats your name',
+      'who are you',
+      'what are you called',
+      'tell me your name',
+      'who am i talking to',
+    };
+    if (identityQuestions.contains(normalizedIdentityQuestion)) {
+      const identityReply = "I'm ND AI, also called ND — your personal AI assistant.";
+      chat.messages.add(MessageModel(role: MessageRole.user, content: text.trim()));
+      chat.messages.add(MessageModel(role: MessageRole.assistant, content: identityReply));
+      chat.autoTitle();
+      chat.updatedAt = DateTime.now();
+      _storage.saveChat(chat);
+      chats.refresh();
+      await _voice.speak(identityReply);
+      onVoiceReplyComplete?.call();
+      return;
+    }
+
     // Execute clear, supported phone commands directly through the native bridge.
     // This path deliberately bypasses LLM intent parsing for reliability and speed.
     final directPhoneReply = await _phoneControl.handleCommand(text);
