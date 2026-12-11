@@ -55,6 +55,9 @@ class NdWakeWordService {
     if (await _requiredFiles.everyAsync((name) async =>
         await File('${directory.path}/$name').exists())) return;
 
+    // Prefer model files bundled in the APK by CI (works without network access).
+    if (await _copyBundledModelFiles(directory)) return;
+
     status.value = 'Downloading small offline wake-word model…';
     final response = await http.get(Uri.parse(_modelArchiveUrl)).timeout(
       const Duration(minutes: 3),
@@ -78,6 +81,26 @@ class NdWakeWordService {
     }
     if (found.length != _requiredFiles.length) {
       throw StateError('Sherpa model archive is missing required ONNX or token files.');
+    }
+  }
+
+  static const String _bundledModelDir = 'assets/nd_sherpa_kws';
+
+  /// Copies the APK-bundled model into app storage; returns false if unavailable.
+  Future<bool> _copyBundledModelFiles(Directory directory) async {
+    try {
+      status.value = 'Preparing bundled wake-word model…';
+      for (final name in _requiredFiles) {
+        final data = await rootBundle.load('$_bundledModelDir/$name');
+        if (data.lengthInBytes == 0) return false;
+        await File('${directory.path}/$name').writeAsBytes(
+          data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+          flush: true,
+        );
+      }
+      return true;
+    } catch (_) {
+      return false;
     }
   }
 
@@ -131,8 +154,10 @@ class NdWakeWordService {
           keywordsBufSize: keywordBytes.length,
           maxActivePaths: 4,
           numTrailingBlanks: 1,
-          keywordsScore: 3.0,
-          keywordsThreshold: 0.7,
+          // A 0.7 threshold is overly strict for this compact 3.3M model and
+          // less common wake phrases; use a more practical detection threshold.
+          keywordsScore: 2.0,
+          keywordsThreshold: 0.25,
         ),
       );
       _stream = _spotter!.createStream();
