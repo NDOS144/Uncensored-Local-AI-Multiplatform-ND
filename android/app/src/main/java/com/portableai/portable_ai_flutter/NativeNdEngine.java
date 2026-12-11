@@ -20,12 +20,19 @@ public final class NativeNdEngine {
     public void unload() { nativeUnloadModel(); }
 
     // JNI calls this on each newly decoded UTF-8 token piece.
+    private int nativeTokenCount = 0;
+
     public void onNativeToken(byte[] utf8) {
         if (utf8 == null || utf8.length == 0) return;
         String text = new String(utf8, StandardCharsets.UTF_8);
         TokenListener listener = tokenListener;
+        nativeTokenCount++;
+        if (nativeTokenCount == 1 || nativeTokenCount % 25 == 0) {
+            Log.i("ND_NATIVE_TOKEN", "JNI token callback count=" + nativeTokenCount
+                    + " bytes=" + utf8.length + " listenerAttached=" + (listener != null));
+        }
         if (listener != null) listener.onToken(text);
-        else Log.v("ND_NATIVE_TOKEN", "Token callback received before stream listener attached");
+        else Log.w("ND_NATIVE_TOKEN", "Token callback arrived without TokenListener");
     }
 
     private native int nativeInitialize();
