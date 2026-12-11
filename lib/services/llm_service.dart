@@ -198,7 +198,7 @@ $userText
         final tokenSub = _ndNative!.tokenStream.listen((chunk) {
           receivedAny = true;
           if (tokenCount == 0) {
-            Get.find<LogService>().info('First native stream chunk arrived; chars=' + chunk.length, source: 'ND Native Stream');
+            Get.find<LogService>().info('First native stream chunk arrived; chars=${chunk.length}', source: 'ND Native Stream');
           }
           if (!chunks.isClosed) chunks.add(chunk);
         }, onError: (Object error, StackTrace stack) {
