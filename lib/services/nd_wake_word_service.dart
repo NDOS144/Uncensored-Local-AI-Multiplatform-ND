@@ -165,7 +165,7 @@ class NdWakeWordService {
           numTrailingBlanks: 1,
           // Keep the requested Sherpa keyword detection score and threshold.
           keywordsScore: 3.0,
-          keywordsThreshold: 0.15,
+          keywordsThreshold: 0.10,
         ),
       );
       _stream = _spotter!.createStream();
