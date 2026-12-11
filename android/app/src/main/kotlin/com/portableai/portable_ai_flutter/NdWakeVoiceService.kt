@@ -232,9 +232,18 @@ class NdWakeVoiceService : Service() {
                 recordWakeDiagnostic("Speech recognizer detected speech onset")
                 if (commandMode) resetSilenceTimer()
             }
-            override fun onRmsChanged(rmsdB: Float) {}
-            override fun onBufferReceived(buffer: ByteArray?) {}
+            override fun onRmsChanged(rmsdB: Float) {
+                if (commandMode && rmsdB > 2.0f) {
+                    resetSilenceTimer()
+                }
+            }
+            override fun onBufferReceived(buffer: ByteArray?) {
+                if (commandMode && buffer != null && buffer.isNotEmpty()) {
+                    recordWakeDiagnostic("SpeechRecognizer audio buffer received; bytes=${buffer.size}")
+                }
+            }
             override fun onEndOfSpeech() {
+                recordWakeDiagnostic("SpeechRecognizer end-of-speech callback")
                 if (commandMode) resetSilenceTimer()
             }
             override fun onError(error: Int) {
@@ -264,8 +273,10 @@ class NdWakeVoiceService : Service() {
 
     private fun recognizerIntent(): Intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
         putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-        putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-NG")
-        putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "en-NG")
+        // en-NG is not installed/supported by many Android speech providers.
+        // Use broadly supported English recognition for spoken phone commands.
+        putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-US")
+        putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "en-US")
         putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
         // Some devices do not have an offline en-NG recognition pack.
         putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
