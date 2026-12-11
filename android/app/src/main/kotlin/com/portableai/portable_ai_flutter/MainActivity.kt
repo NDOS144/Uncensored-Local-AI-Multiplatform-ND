@@ -7,6 +7,7 @@ import android.os.Looper
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import io.flutter.plugin.common.EventChannel
 import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
@@ -14,7 +15,7 @@ class MainActivity : FlutterActivity() {
     private val nativeWorker = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
     private val ndEngine = NdNativeRuntime.engine
-    private var nativeStreamChannel: MethodChannel? = null
+    private var nativeTokenSink: EventChannel.EventSink? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -140,11 +141,20 @@ class MainActivity : FlutterActivity() {
                     }
                 }
             }
-        nativeStreamChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, "nd_native_token_stream")
+            .setStreamHandler(object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    nativeTokenSink = events
+                }
+                override fun onCancel(arguments: Any?) {
+                    nativeTokenSink = null
+                }
+            })
         ndEngine.setTokenListener { token ->
-            mainHandler.post { nativeStreamChannel?.invokeMethod("nativeToken", token) }
+            // EventChannel events must be sent on Flutter's platform/main thread.
+            mainHandler.post { nativeTokenSink?.success(token) }
         }
-        nativeStreamChannel!!.setMethodCallHandler { call, result ->
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName).setMethodCallHandler { call, result ->
                 when (call.method) {
                     "initialize", "loadModel", "generate", "primePrompt", "unload",
                     "architecture", "performanceStats", "backgroundGenerate" -> nativeWorker.execute {
