@@ -3,6 +3,7 @@ import 'dart:ffi';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
+import 'package:record/record.dart';
 
 import '../theme/app_colors.dart';
 import '../controllers/chat_controller.dart';
@@ -265,11 +266,32 @@ class _SettingsBody extends StatelessWidget {
                         final wake = NdWakeWordService.instance;
                         try {
                           if (enabled) {
-                            // Use the Android foreground service; do not start the screen-bound Dart recorder.
+                            // Request RECORD_AUDIO while the Activity is visible.
+                            // A background service cannot display Android's runtime
+                            // permission prompt on behalf of this screen.
+                            final permissionRecorder = AudioRecorder();
+                            bool microphoneGranted;
+                            try {
+                              microphoneGranted = await permissionRecorder.hasPermission();
+                            } finally {
+                              await permissionRecorder.dispose();
+                            }
+                            if (!microphoneGranted) {
+                              wake.status.value = 'Microphone permission is required to enable wake-word listening';
+                              Get.snackbar(
+                                'Microphone permission needed',
+                                'Allow ND to use the microphone, then turn on Background wake-word service again.',
+                                snackPosition: SnackPosition.BOTTOM,
+                              );
+                              return;
+                            }
+
+                            // Permission is now granted in the foreground; start
+                            // the persistent Android wake service.
                             await wake.stop();
                             await channel.invokeMethod<bool>('start');
-                            wake.status.value = 'Background voice service enabled';
-                            wake.isListening.value = true;
+                            wake.status.value = 'Background voice service starting…';
+                            wake.isListening.value = false;
                           } else {
                             await channel.invokeMethod<bool>('stop');
                             wake.status.value = 'Background voice service off';
