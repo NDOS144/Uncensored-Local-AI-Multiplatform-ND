@@ -120,6 +120,12 @@ class NdWakeVoiceService : Service() {
             val channel = MethodChannel(engine.dartExecutor.binaryMessenger, "nd_sherpa_background")
             channel.setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "checkMicrophonePermission" -> {
+                        val granted = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
+                            android.content.pm.PackageManager.PERMISSION_GRANTED
+                        recordWakeDiagnostic("Native RECORD_AUDIO permission check from background Flutter engine: granted=$granted")
+                        result.success(granted)
+                    }
                     "wakeDetected" -> {
                         Log.i(TAG, "Sherpa reported a wake phrase")
                         main.post { enterCommandMode() }
