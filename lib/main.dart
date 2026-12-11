@@ -14,6 +14,9 @@ import 'controllers/theme_controller.dart';
 // ignore: unused_import
 import 'screens/splash_screen.dart'; // needed in routes/app_routes.dart
 import 'routes/app_routes.dart';
+// Keep the background wake isolate entrypoint reachable in release (AOT) builds.
+// ignore: unused_import
+import 'nd_wake_background.dart';
 
 Future<void> main() async {
   // Wrap entire app in error zone to catch native/async crashes
