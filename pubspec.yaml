@@ -51,3 +51,4 @@ flutter:
   assets:
     - assets/models_catalog.json
     - assets/nd_wake_keywords.txt
+    - assets/nd_sherpa_kws/
