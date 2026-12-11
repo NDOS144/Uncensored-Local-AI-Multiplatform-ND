@@ -28,6 +28,12 @@ class MainActivity : FlutterActivity() {
                             getSharedPreferences(NdWakeVoiceService.PREFS, MODE_PRIVATE)
                                 .getString(NdWakeVoiceService.KEY_DIAGNOSTICS, "").orEmpty()
                         )
+                        "getPendingChatExchanges" -> {
+                            val prefs = getSharedPreferences(NdWakeVoiceService.PREFS, MODE_PRIVATE)
+                            val pending = prefs.getString(NdWakeVoiceService.KEY_PENDING_EXCHANGES, "[]").orEmpty()
+                            prefs.edit().putString(NdWakeVoiceService.KEY_PENDING_EXCHANGES, "[]").apply()
+                            result.success(pending)
+                        }
                         "start" -> {
                             serviceIntent.action = NdWakeVoiceService.ACTION_START
                             if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(serviceIntent)
