@@ -201,8 +201,26 @@ $userText
         final nativeTimer = Stopwatch()..start();
         Get.find<LogService>().info('Native generate() invoked; prompt_chars=${prompt.length}', source: 'ND Native');
         final generation = _ndNative!.generate(prompt, 160);
-        generation.then((response) {
-          if (!receivedAny && response.isNotEmpty && !chunks.isClosed) chunks.add(response);
+        generation.then((response) async {
+          // MethodChannel completion and EventChannel token events are delivered
+          // on separate Flutter channel queues. Give queued token callbacks a
+          // brief drain window before falling back to the complete response.
+          // Otherwise the UI can receive one giant chunk instead of live text.
+          if (!receivedAny) {
+            await Future<void>.delayed(const Duration(milliseconds: 250));
+          }
+          if (!receivedAny && response.isNotEmpty && !chunks.isClosed) {
+            Get.find<LogService>().warn(
+              'Native token stream delivered no chunks; using completed response fallback.',
+              source: 'ND Native Stream',
+            );
+            chunks.add(response);
+          } else if (receivedAny) {
+            Get.find<LogService>().info(
+              'Native live token stream received chunks before completion.',
+              source: 'ND Native Stream',
+            );
+          }
           if (!chunks.isClosed) chunks.close();
         }, onError: (Object error, StackTrace stack) {
           if (!chunks.isClosed) chunks.addError(error, stack);
