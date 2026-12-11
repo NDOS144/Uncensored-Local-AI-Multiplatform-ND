@@ -299,7 +299,7 @@ Java_com_portableai_portable_1ai_1flutter_NativeNdEngine_nativeGenerate(
     }
 
     char piece[512];
-    const int maxNewTokens = std::max(16, std::min((int) requestedMaxNewTokens, 160));
+    const int maxNewTokens = std::max(16, std::min((int) requestedMaxNewTokens, 96));
     int generatedTokens = 0;
     const auto generationStart = PerfClock::now();
     double firstTokenMs = -1.0;
@@ -312,6 +312,19 @@ Java_com_portableai_portable_1ai_1flutter_NativeNdEngine_nativeGenerate(
         int pieceLength = llama_token_to_piece(vocab, token, piece,
                 (int32_t)sizeof(piece), 0, true);
         if (pieceLength > 0) {
+            std::string tokenPiece(piece, (size_t)pieceLength);
+            // Stop on chat-template boundary tokens even if a model emits them
+            // as ordinary pieces instead of the vocabulary's EOG token.
+            if (tokenPiece.find("<|im_start|>") != std::string::npos
+                    || tokenPiece.find("<|im_end|>") != std::string::npos
+                    || tokenPiece.find("<|endoftext|>") != std::string::npos
+                    || tokenPiece.find("<|user|>") != std::string::npos
+                    || tokenPiece.find("<|assistant|>") != std::string::npos
+                    || tokenPiece.find("<|system|>") != std::string::npos
+                    || tokenPiece.find("<end_of_turn>") != std::string::npos
+                    || tokenPiece.find("</s>") != std::string::npos) {
+                break;
+            }
             if (firstTokenMs < 0.0) firstTokenMs = std::chrono::duration<double, std::milli>(PerfClock::now() - generationStart).count();
             answer.append(piece, (size_t)pieceLength);
             size_t safeEnd = complete_utf8_prefix(answer);
