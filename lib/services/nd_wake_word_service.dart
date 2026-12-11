@@ -154,10 +154,9 @@ class NdWakeWordService {
           keywordsBufSize: keywordBytes.length,
           maxActivePaths: 4,
           numTrailingBlanks: 1,
-          // A 0.7 threshold is overly strict for this compact 3.3M model and
-          // less common wake phrases; use a more practical detection threshold.
-          keywordsScore: 2.0,
-          keywordsThreshold: 0.25,
+          // Keep the requested Sherpa keyword detection score and threshold.
+          keywordsScore: 3.0,
+          keywordsThreshold: 0.15,
         ),
       );
       _stream = _spotter!.createStream();
