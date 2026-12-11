@@ -151,14 +151,25 @@ class MainActivity : FlutterActivity() {
             .setStreamHandler(object : EventChannel.StreamHandler {
                 override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
                     nativeTokenSink = events
+                    android.util.Log.i("ND_NATIVE_STREAM", "Flutter EventChannel listener attached; sinkPresent=" + (events != null))
                 }
                 override fun onCancel(arguments: Any?) {
+                    android.util.Log.i("ND_NATIVE_STREAM", "Flutter EventChannel listener canceled")
                     nativeTokenSink = null
                 }
             })
+        var forwardedTokenCount = 0
         ndEngine.setTokenListener { token ->
             // EventChannel events must be sent on Flutter's platform/main thread.
-            mainHandler.post { nativeTokenSink?.success(token) }
+            forwardedTokenCount++
+            if (forwardedTokenCount == 1 || forwardedTokenCount % 25 == 0) {
+                android.util.Log.i("ND_NATIVE_STREAM", "Native listener received token #" + forwardedTokenCount + "; sinkAttached=" + (nativeTokenSink != null))
+            }
+            mainHandler.post {
+                val sink = nativeTokenSink
+                if (sink != null) sink.success(token)
+                else if (forwardedTokenCount == 1) android.util.Log.w("ND_NATIVE_STREAM", "Dropping token: EventChannel sink is null")
+            }
         }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName).setMethodCallHandler { call, result ->
                 when (call.method) {
