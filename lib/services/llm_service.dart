@@ -194,9 +194,15 @@ $userText
       if (Platform.isAndroid && _ndNative != null) {
         final chunks = StreamController<String>();
         var receivedAny = false;
+        Get.find<LogService>().info('Subscribing to native token EventChannel before generate()', source: 'ND Native Stream');
         final tokenSub = _ndNative!.tokenStream.listen((chunk) {
           receivedAny = true;
+          if (tokenCount == 0) {
+            Get.find<LogService>().info('First native stream chunk arrived; chars=' + chunk.length, source: 'ND Native Stream');
+          }
           if (!chunks.isClosed) chunks.add(chunk);
+        }, onError: (Object error, StackTrace stack) {
+          Get.find<LogService>().error('Native token EventChannel error: ' + error.toString(), source: 'ND Native Stream');
         });
         final nativeTimer = Stopwatch()..start();
         Get.find<LogService>().info('Native generate() invoked; prompt_chars=${prompt.length}', source: 'ND Native');
