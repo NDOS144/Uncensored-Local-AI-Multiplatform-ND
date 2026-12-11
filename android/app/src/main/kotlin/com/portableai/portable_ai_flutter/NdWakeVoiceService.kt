@@ -41,7 +41,9 @@ class NdWakeVoiceService : Service() {
     private var cooldown = false
     private var backgroundDartReady = false
     private var silenceTimer: Runnable? = null
+    private var commandSessionTimer: Runnable? = null
     private var cooldownTimer: Runnable? = null
+    private var recognizerListening = false
 
     private fun recordWakeDiagnostic(message: String) {
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
@@ -62,6 +64,9 @@ class NdWakeVoiceService : Service() {
                 tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {}
                     override fun onDone(utteranceId: String?) {
+                        if (utteranceId == "nd_wake_greeting") {
+                            main.post { startCommandListening() }
+                        }
                         if (utteranceId == "nd_voice_answer") {
                             main.post {
                                 cooldownTimer?.let { main.removeCallbacks(it) }
@@ -73,6 +78,9 @@ class NdWakeVoiceService : Service() {
                     }
                     @Deprecated("Deprecated in Android API")
                     override fun onError(utteranceId: String?) {
+                        if (utteranceId == "nd_wake_greeting") {
+                            main.post { startCommandListening() }
+                        }
                         if (utteranceId == "nd_voice_answer") {
                             main.postDelayed({
                                 cooldownTimer?.let { main.removeCallbacks(it) }
@@ -215,8 +223,13 @@ class NdWakeVoiceService : Service() {
         }
         recognizer = SpeechRecognizer.createSpeechRecognizer(this)
         recognizer?.setRecognitionListener(object : RecognitionListener {
-            override fun onReadyForSpeech(params: android.os.Bundle?) {}
+            override fun onReadyForSpeech(params: android.os.Bundle?) {
+                recognizerListening = true
+                recordWakeDiagnostic("Speech recognizer ready; waiting for command audio")
+                updateNotification("ND is listening • speak your command now")
+            }
             override fun onBeginningOfSpeech() {
+                recordWakeDiagnostic("Speech recognizer detected speech onset")
                 if (commandMode) resetSilenceTimer()
             }
             override fun onRmsChanged(rmsdB: Float) {}
@@ -225,18 +238,22 @@ class NdWakeVoiceService : Service() {
                 if (commandMode) resetSilenceTimer()
             }
             override fun onError(error: Int) {
-                Log.w(TAG, "SpeechRecognizer error=$error; retrying")
-                if (!cooldown) scheduleRestart(900)
+                recognizerListening = false
+                recordWakeDiagnostic("SpeechRecognizer error=$error (${speechErrorName(error)}); retrying while command window remains open")
+                if (!cooldown && commandMode) scheduleRestart(500)
             }
             override fun onResults(results: android.os.Bundle?) {
+                recognizerListening = false
                 val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+                recordWakeDiagnostic("SpeechRecognizer final result received; characters=${text.length}; empty=${text.isBlank()}")
                 handleRecognized(text)
-                if (!cooldown) scheduleRestart(250)
+                if (!cooldown && commandMode) scheduleRestart(350)
             }
             override fun onPartialResults(partialResults: android.os.Bundle?) {
                 val text = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
                 if (commandMode && text.isNotBlank()) {
                     commandText = mergeTranscript(commandText, text)
+                    recordWakeDiagnostic("SpeechRecognizer partial result received; characters=${text.length}")
                     resetSilenceTimer()
                     updateNotification("ND is capturing your command…")
                 }
@@ -250,27 +267,55 @@ class NdWakeVoiceService : Service() {
         putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-NG")
         putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "en-NG")
         putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-        putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+        // Some devices do not have an offline en-NG recognition pack.
+        putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
         putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
         putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
     }
 
     private fun startCommandListening() {
-        if (cooldown || !commandMode) return
+        if (cooldown || !commandMode || recognizerListening) return
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            recordWakeDiagnostic("Cannot start command recognizer: RECORD_AUDIO permission is not granted")
+            updateNotification("Microphone permission missing • open ND Settings")
+            return
+        }
         try {
             if (recognizer == null) createRecognizer()
             recognizer?.startListening(recognizerIntent())
-            updateNotification("Wake detected • listening for command; 4-second silence sends it")
+            recognizerListening = true
+            recordWakeDiagnostic("SpeechRecognizer startListening requested")
+            updateNotification("ND is starting command recognition…")
         } catch (t: Throwable) {
-            Log.e(TAG, "Could not start command listening", t)
-            scheduleRestart(1500)
+            recognizerListening = false
+            recordWakeDiagnostic("SpeechRecognizer startListening failed: ${Log.getStackTraceString(t)}")
+            scheduleRestart(1200)
         }
     }
 
+    private fun speechErrorName(error: Int): String = when (error) {
+        SpeechRecognizer.ERROR_AUDIO -> "AUDIO"
+        SpeechRecognizer.ERROR_CLIENT -> "CLIENT"
+        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "PERMISSION"
+        SpeechRecognizer.ERROR_NETWORK -> "NETWORK"
+        SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "NETWORK_TIMEOUT"
+        SpeechRecognizer.ERROR_NO_MATCH -> "NO_MATCH"
+        SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "BUSY"
+        SpeechRecognizer.ERROR_SERVER -> "SERVER"
+        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "SPEECH_TIMEOUT"
+        else -> "UNKNOWN"
+    }
+
     private fun handleRecognized(text: String) {
-        if (text.isBlank()) return
+        if (text.isBlank()) {
+            recordWakeDiagnostic("SpeechRecognizer returned an empty final transcript")
+            return
+        }
         if (commandMode) {
             commandText = mergeTranscript(commandText, text)
+            recordWakeDiagnostic("Command transcript updated; total characters=${commandText.length}")
+            updateNotification("ND received your command • sending to local AI")
             resetSilenceTimer()
         }
     }
@@ -289,10 +334,39 @@ class NdWakeVoiceService : Service() {
         if (commandMode || cooldown) return
         commandMode = true
         commandText = ""
+        recognizerListening = false
         try { recognizer?.cancel() } catch (_: Throwable) {}
-        updateNotification("Wake phrase detected • waiting for your command")
-        tts?.speak("I am here sir, how can I help?", TextToSpeech.QUEUE_FLUSH, null, "nd_wake_greeting")
-        main.postDelayed({ startCommandListening() }, 1800)
+        recordWakeDiagnostic("Wake phrase accepted; entering 30-second command window")
+        updateNotification("Wake detected • ND is greeting you")
+        // Wait for the greeting to finish so ND does not recognize its own voice.
+        val spoken = tts?.speak(
+            "I am here sir, how can I help?",
+            TextToSpeech.QUEUE_FLUSH,
+            null,
+            "nd_wake_greeting"
+        ) ?: TextToSpeech.ERROR
+        if (spoken != TextToSpeech.SUCCESS) {
+            main.postDelayed({ startCommandListening() }, 1200)
+        } else {
+            // Fallback if this device's TTS engine omits its completion callback.
+            main.postDelayed({ startCommandListening() }, 3500)
+        }
+        commandSessionTimer?.let { main.removeCallbacks(it) }
+        val timeout = Runnable {
+            if (commandMode && !cooldown) {
+                recordWakeDiagnostic("30-second command window expired; captured=${commandText.isNotBlank()}")
+                if (commandText.isBlank()) {
+                    commandMode = false
+                    try { recognizer?.cancel() } catch (_: Throwable) {}
+                    recognizerListening = false
+                    resumeSherpa()
+                } else {
+                    finishCommand()
+                }
+            }
+        }
+        commandSessionTimer = timeout
+        main.postDelayed(timeout, 30_000)
     }
 
     private fun resetSilenceTimer() {
@@ -303,6 +377,10 @@ class NdWakeVoiceService : Service() {
     }
 
     private fun finishCommand() {
+        commandSessionTimer?.let { main.removeCallbacks(it) }
+        commandSessionTimer = null
+        silenceTimer?.let { main.removeCallbacks(it) }
+        silenceTimer = null
         if (!commandMode || commandText.isBlank()) {
             commandMode = false
             commandText = ""
@@ -310,8 +388,10 @@ class NdWakeVoiceService : Service() {
             return
         }
         val prompt = commandText.trim()
+        recordWakeDiagnostic("Sending captured command to ND native model; characters=${prompt.length}")
         commandMode = false
         commandText = ""
+        recognizerListening = false
         cooldown = true
         try { recognizer?.cancel() } catch (_: Throwable) {}
         updateNotification("ND is processing your voice command")
@@ -370,12 +450,15 @@ class NdWakeVoiceService : Service() {
     }
 
     private fun scheduleRestart(delay: Long) {
-        if (restarting || cooldown) return
+        if (restarting || cooldown || !commandMode) return
         restarting = true
         main.postDelayed({
             restarting = false
-            try { recognizer?.cancel() } catch (_: Throwable) {}
-            if (commandMode) startCommandListening()
+            if (commandMode && !cooldown) {
+                try { recognizer?.cancel() } catch (_: Throwable) {}
+                recognizerListening = false
+                startCommandListening()
+            }
         }, delay)
     }
 
@@ -409,6 +492,7 @@ class NdWakeVoiceService : Service() {
 
     override fun onDestroy() {
         silenceTimer?.let { main.removeCallbacks(it) }
+        commandSessionTimer?.let { main.removeCallbacks(it) }
         cooldownTimer?.let { main.removeCallbacks(it) }
         try { recognizer?.destroy() } catch (_: Throwable) {}
         recognizer = null
