@@ -23,6 +23,8 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.util.Log
 import java.util.Locale
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * Persistent Android foreground voice assistant.
@@ -431,7 +433,8 @@ class NdWakeVoiceService : Service() {
                 answer = "Sorry sir, I could not process that command in the background."
             }
             main.post {
-                updateNotification("Command answered • returning to Hey Andy standby after speech")
+                saveVoiceExchange(prompt, answer)
+                updateNotification("Command answered • saved to ND chat • returning to Hey Andy standby after speech")
                 val spoken = tts?.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "nd_voice_answer")
                 if (spoken != TextToSpeech.SUCCESS) {
                     main.postDelayed({
@@ -448,6 +451,21 @@ class NdWakeVoiceService : Service() {
                 main.postDelayed(task, 60_000)
             }
         }.start()
+    }
+
+    private fun saveVoiceExchange(prompt: String, answer: String) {
+        try {
+            val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+            val queue = JSONArray(prefs.getString(KEY_PENDING_EXCHANGES, "[]").orEmpty())
+            queue.put(JSONObject().put("id", System.currentTimeMillis().toString())
+                .put("command", prompt).put("answer", answer)
+                .put("timestamp", System.currentTimeMillis()))
+            while (queue.length() > 20) queue.remove(0)
+            prefs.edit().putString(KEY_PENDING_EXCHANGES, queue.toString()).apply()
+            recordWakeDiagnostic("Background exchange saved for chat sync; queue size " + queue.length())
+        } catch (t: Throwable) {
+            recordWakeDiagnostic("Could not persist background exchange: " + t.message)
+        }
     }
 
     private fun mergeTranscript(base: String, next: String): String {
@@ -519,6 +537,7 @@ class NdWakeVoiceService : Service() {
         const val PREFS = "nd_background_voice"
         const val KEY_ENABLED = "enabled"
         const val KEY_DIAGNOSTICS = "wake_diagnostics"
+        const val KEY_PENDING_EXCHANGES = "pending_chat_exchanges"
         const val CHANNEL_ID = "nd_background_voice"
         const val NOTIFICATION_ID = 7412
         const val ACTION_START = "com.portableai.nd.BACKGROUND_VOICE_START"
