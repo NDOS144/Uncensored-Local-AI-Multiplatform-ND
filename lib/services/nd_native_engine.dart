@@ -1,43 +1,32 @@
-import 'dart:async';
 import 'dart:io';
 import 'package:flutter/services.dart';
 
 /// Flutter adapter for the original ND C++ llama.cpp runtime.
+/// Generation RPCs and token events use separate channels so live chunks are
+/// delivered independently while the long-running generate() call is pending.
 class NdNativeEngine {
   static const MethodChannel _channel = MethodChannel('nd_native_engine');
-  final StreamController<String> _tokenController = StreamController<String>.broadcast();
-  bool _handlerInstalled = false;
+  static const EventChannel _tokenChannel = EventChannel('nd_native_token_stream');
 
-  void _installTokenHandler() {
-    if (_handlerInstalled) return;
-    _handlerInstalled = true;
-    _channel.setMethodCallHandler((call) async {
-      if (call.method == 'nativeToken' && call.arguments is String) {
-        final token = call.arguments as String;
-        if (token.isNotEmpty && !_tokenController.isClosed) _tokenController.add(token);
-      }
-    });
-  }
-
-  Stream<String> get tokenStream => _tokenController.stream;
+  Stream<String> get tokenStream => _tokenChannel
+      .receiveBroadcastStream()
+      .where((event) => event is String && event.isNotEmpty)
+      .cast<String>();
 
   Future<int> initialize() async {
     if (!Platform.isAndroid) throw UnsupportedError('ND native engine is Android-only.');
-    _installTokenHandler();
     return (await _channel.invokeMethod<int>('initialize')) ?? -1;
   }
 
   Future<int> loadModel(String path) async =>
       (await _channel.invokeMethod<int>('loadModel', {'path': path})) ?? -1;
 
-  /// Native JNI emits token callbacks while this Future is still generating.
-  Future<String> generate(String prompt, int maxTokens) async {
-    _installTokenHandler();
-    return (await _channel.invokeMethod<String>('generate', {
-      'prompt': prompt,
-      'maxTokens': maxTokens,
-    })) ?? '';
-  }
+  /// Native JNI emits token events while this Future is still generating.
+  Future<String> generate(String prompt, int maxTokens) async =>
+      (await _channel.invokeMethod<String>('generate', {
+        'prompt': prompt,
+        'maxTokens': maxTokens,
+      })) ?? '';
 
   Future<int> primePrompt(String prompt) async =>
       (await _channel.invokeMethod<int>('primePrompt', {'prompt': prompt})) ?? -1;
